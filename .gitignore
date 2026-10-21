@@ -1,0 +1,9 @@
+data/
+models/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.env
+.DS_Store
+*.log
+README.md

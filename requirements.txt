@@ -1,0 +1,7 @@
+pandas
+requests
+numpy
+scikit-learn
+matplotlib
+geopandas
+jupyter
