@@ -1,4 +1,4 @@
-data/
+data/_archive/
 models/
 .venv/
 __pycache__/
