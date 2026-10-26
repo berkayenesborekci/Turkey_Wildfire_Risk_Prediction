@@ -5,3 +5,9 @@ scikit-learn
 matplotlib
 geopandas
 jupyter
+cdsapi
+xarray
+netCDF4
+cdsapi
+xarray
+netCDF4

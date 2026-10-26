@@ -7,3 +7,5 @@ __pycache__/
 .DS_Store
 *.log
 README.md
+data/era5/
+data/clip_check.png
