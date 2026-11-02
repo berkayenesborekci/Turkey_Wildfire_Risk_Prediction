@@ -105,3 +105,15 @@ Backend `FIRMS_MAP_KEY` ister (`web-services/backend/.env.example`).
 1. ERA5 değişkenlerini modele ekle, aynı testlerle kazancı ölç.
 2. İl bazlı model başarısı.
 3. Etiketi orman yangınına daraltmayı değerlendir.
+
+## Nihai veri seti
+
+`data/final/` altında projenin tek ve nihai veri seti var (ayrıntılı açıklama: [data/final/VERI_KARTI.md](data/final/VERI_KARTI.md)):
+
+| Dosya | İçerik | Boyut |
+|---|---|---|
+| `fires_tr_final.csv` | 172.302 yangın tespiti + 9 ERA5 değişkeni + il ve bölge | 30 MB |
+| `hucreler.csv` | 8.107 hücre (koordinat, il, bölge) | 0,5 MB |
+| `cell_day_features.parquet` | Modelin eğitildiği hücre-gün tablosu (19,2 milyon satır, 25 özellik + etiket), GitHub'da yok | 759 MB |
+
+Hücre-gün tablosunu üretmek için: `python src/train.py veriseti`.
