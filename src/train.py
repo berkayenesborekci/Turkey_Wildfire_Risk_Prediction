@@ -75,7 +75,7 @@ for name, d in [("train", train_days), ("validation", val_days), ("test", test_d
     print(name, "gün:", len(d), "yangın oranı:", round(Y[d].mean() * 100, 3))
 MODE = sys.argv[1] if len(sys.argv) > 1 else "nasa"
 BOOT = int(sys.argv[2]) if len(sys.argv) > 2 else 100
-BASLIK = {"nasa": "yalnızca NASA FIRMS", "era5": "NASA FIRMS + ERA5", "era5gecmis": "NASA FIRMS + ERA5, yalnızca geçmiş hava"}[MODE]
+BASLIK = {"nasa": "yalnızca NASA FIRMS", "era5": "NASA FIRMS + ERA5", "era5gecmis": "NASA FIRMS + ERA5, yalnızca geçmiş hava", "era5export": "NASA FIRMS + ERA5", "era5ek": "NASA FIRMS + ERA5 + toprak nemi, LAI, kar", "veriseti": "nihai veri seti"}[MODE]
 OUT_R = "results" if MODE == "nasa" else "results_" + MODE
 OUT_F = "figures" if MODE == "nasa" else "figures_" + MODE
 os.makedirs(OUT_F, exist_ok = True)
@@ -160,7 +160,23 @@ else:
     today_names = ["sicaklik_c", "bagil_nem", "vpd", "ruzgar_hizi", "yagis_mm"]
     past = [past_sum(7), past_sum(30), past_win(tc, np.maximum), past_win(rh, np.minimum), dsr]
     past_names = ["yagis_7g", "yagis_30g", "sicaklik_max_7g", "nem_min_7g", "son_yagistan_gun"]
-    era, era_names = (today + past, today_names + past_names) if MODE == "era5" else (past, past_names)
+    era, era_names = (today + past, today_names + past_names) if MODE in ("era5", "era5export", "era5ek", "veriseti") else (past, past_names)
+    if MODE in ("era5ek", "veriseti"):
+        dk = xr.concat([xr.open_dataset(f)[["swvl1", "lai_hv", "lai_lv", "snowc"]] for f in sorted(glob.glob("data/era5_ek_tr/era5land_ek_*_12utc_tr.nc"))], dim = "valid_time", coords = "minimal", compat = "override")
+        dk = dk.assign_coords(valid_time = dk["valid_time"].dt.floor("D")).sel(valid_time = slice(days[0], days[-1])).sortby("latitude")
+        assert dk.sizes["valid_time"] == T and np.allclose(dk["latitude"].values, lat_ids / 10) and np.allclose(dk["longitude"].values, lon_ids / 10)
+        rk = {k: dk[k].values[:, mask].astype(np.float32) for k in ["swvl1", "lai_hv", "lai_lv", "snowc"]}
+        bk = np.isnan(rk["swvl1"][0])
+        nk = np.arange(n)
+        dolu_k = np.flatnonzero(~bk)
+        for j in np.flatnonzero(bk):
+            nk[j] = dolu_k[np.argmin((lat_c[dolu_k] - lat_c[j]) ** 2 + (lon_c[dolu_k] - lon_c[j]) ** 2)]
+        rk = {k: v[:, nk] for k, v in rk.items()}
+        assert not any(np.isnan(v).any() for v in rk.values())
+        print("ek değişkenlerde boş hücre en yakın dolu hücreyle dolduruldu:", int(bk.sum()), flush = True)
+        era = era + [rk["swvl1"], rk["lai_hv"], rk["lai_lv"], rk["snowc"]]
+        era_names = era_names + ["toprak_nemi", "lai_yuksek", "lai_alcak", "kar_orani"]
+        del rk, dk
     del raw, ds
 NAMES = NAMES + era_names
 print("özellik sayısı:", len(NAMES), flush = True)
@@ -172,6 +188,25 @@ def build(ti, ci, ik = iklim):
 
 def all_rows(d):
     return np.repeat(d, n), np.tile(np.arange(n), len(d))
+
+if MODE == "veriseti":
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    os.makedirs("data/final", exist_ok = True)
+    bolum = np.where(day_idx < 30, 3, np.where(years <= 2023, 0, np.where(years == 2024, 1, 2))).astype(np.uint8)
+    sema = pa.schema([("tarih", pa.date32()), ("hucre_id", pa.int32()), ("yangin", pa.uint8()), ("bolum", pa.uint8())] + [(k, pa.float32()) for k in NAMES])
+    gunler = days.values.astype("datetime64[D]")
+    with pq.ParquetWriter("data/final/cell_day_features.parquet", sema, compression = "zstd") as w:
+        for a in range(0, T, 60):
+            d = day_idx[a:a + 60]
+            ti, ci = all_rows(d)
+            X = build(ti, ci)
+            cols = {"tarih": pa.array(gunler[ti], type = pa.date32()), "hucre_id": pa.array(ci.astype(np.int32)), "yangin": pa.array(Y[ti, ci]), "bolum": pa.array(bolum[ti])}
+            for j, k in enumerate(NAMES):
+                cols[k] = pa.array(X[:, j])
+            w.write_table(pa.table(cols, schema = sema))
+            print("yazıldı:", str(days[d[-1]].date()), flush = True)
+    sys.exit(0)
 
 rng = np.random.default_rng(42)
 NEG = 0.05
@@ -284,6 +319,35 @@ for il_ad in np.unique(il_of):
             d[k] = average_precision_score(Yte[:, cm].ravel(), Ste[k][:, cm].ravel()) * 100
         satir.append(d)
 pd.DataFrame(satir).set_index("il").round(3).to_csv(OUT_R + "/il_prauc.csv")
+if MODE == "era5export":
+    import gzip
+    hi = pd.read_csv("results/hucre_il.csv")
+    mdir = "web-services/backend/model"
+    os.makedirs(mdir, exist_ok = True)
+    rf = "Random Forest"
+    pq = np.quantile(S_va[rf], np.linspace(0, 1, 1001))
+    with gzip.open(mdir + "/olasilik.f32.gz", "wb") as f:
+        f.write(np.round(Ste[rf], 6).astype("<f4").tobytes())
+    with gzip.open(mdir + "/gercek.u8.gz", "wb") as f:
+        f.write(Yte.astype(np.uint8).tobytes())
+    meta = {
+        "model": "Random Forest (NASA FIRMS + ERA5, " + str(len(NAMES)) + " özellik)",
+        "parametreler": best_params[rf],
+        "donem": "geriye dönük (backtest): " + str(days[test_days[0]].date()) + " ile " + str(days[test_days[-1]].date()),
+        "tarihler": [str(days[t].date()) for t in test_days],
+        "hucre_sayisi": int(n),
+        "lat_i": hi["lat_i"].tolist(),
+        "lon_i": hi["lon_i"].tolist(),
+        "il": hi["il"].tolist(),
+        "bolge": hi["bolge"].tolist(),
+        "dogrulama_yuzdelik": [float(x) for x in pq],
+        "test_pr_auc": float(tab.loc[rf, "PR-AUC %"]),
+        "test_recall_top5": float(tab.loc[rf, "Recall@top5% %"]),
+        "yangin_orani": float(Yte.mean()),
+    }
+    json.dump(meta, open(mdir + "/meta.json", "w"), ensure_ascii = False)
+    print("dışa aktarıldı:", mdir, flush = True)
+    sys.exit(0)
 te_years, te_months = years[test_days], months[test_days]
 per = []
 for k in scorers:

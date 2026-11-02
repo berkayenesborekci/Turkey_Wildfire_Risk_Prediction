@@ -13,3 +13,7 @@ _eski/
 graphify-out/
 CLAUDE.md
 rapor.md
+data/era5_ek/
+data/era5_ek_tr/
+web-services/backend/model/
+data/final/cell_day_features.parquet

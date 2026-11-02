@@ -12,3 +12,4 @@ cdsapi
 xarray
 netCDF4
 xgboost
+pyarrow
