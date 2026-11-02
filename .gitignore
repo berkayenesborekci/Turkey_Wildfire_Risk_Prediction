@@ -6,6 +6,10 @@ __pycache__/
 .env
 .DS_Store
 *.log
-README.md
 data/era5/
 data/clip_check.png
+data/era5_tr/
+_eski/
+graphify-out/
+CLAUDE.md
+rapor.md

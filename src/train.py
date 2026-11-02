@@ -1,0 +1,412 @@
+import numpy as np
+import pandas as pd
+import geopandas as gpd
+import shapely
+import os
+import json
+import matplotlib.pyplot as plt
+from scipy.ndimage import convolve
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.inspection import permutation_importance
+from sklearn.calibration import calibration_curve
+from sklearn.metrics import average_precision_score, roc_auc_score, brier_score_loss, precision_recall_curve, confusion_matrix
+from xgboost import XGBClassifier
+
+df = pd.read_csv("data/processed/fires_tr_2020_2026.csv", parse_dates = ["acq_date"])
+df = df[df["confidence"] != "l"]
+
+#koordinalari 0.1 derecelik zgara ile yuvarlayalım
+df["lat_i"] = (df["latitude"] * 10).round().astype(int)
+df["lon_i"] = (df["longitude"] * 10).round().astype(int)
+
+#aynı gün ve aynı kordinatları tek satıra indirmek için
+pos = df.drop_duplicates(["lat_i", "lon_i", "acq_date"])
+
+#TR siniri cekmek icin
+lat_ids = np.arange(358,423)
+lon_ids = np.arange(255,450)
+tr = gpd.read_file("data/geo/turkey.json").to_crs(4326).geometry.union_all()
+LON, LAT = np.meshgrid(lon_ids / 10, lat_ids / 10)
+mask = shapely.contains_xy(tr, LON, LAT)
+
+days = pd.date_range("2020-01-01", "2026-06-30")
+cube = np.zeros((len(days), len(lat_ids), len(lon_ids)), dtype = np.uint8)
+day = (pos["acq_date"] - days[0]).dt.days.to_numpy()
+lat = (pos["lat_i"] - 358).to_numpy()
+lon = (pos["lon_i"] - 255).to_numpy()
+cube[day,lat, lon] = 1
+
+#sadece tr ici hucreleri al
+Y = cube[:, mask]
+
+print("Türkiye icindeki hücre sayısı:", int(mask.sum()))
+print("gün sayısı: ", len(days))
+print("toplam hücre-gün:",Y.size)
+print("yangınlı hücre-gün", int(Y.sum()))
+print("yangın oranı", round(Y.mean() * 100, 3))
+
+T = len(days)
+cs = np.zeros((T + 1, len(lat_ids), len(lon_ids)), dtype = np.int32)
+np.cumsum(cube, axis = 0,dtype = np.int32, out = cs[1:])
+day_idx = np.arange(T)
+
+def end_k_day(k):
+    return cs[day_idx] - cs[np.maximum(day_idx - k, 0)]
+
+son1 = end_k_day(1)[:, mask].astype(np.float32)
+son7 = end_k_day(7)[:, mask].astype(np.float32)
+son30 = end_k_day(30)[:, mask].astype(np.float32)
+
+print("son 7 şekli:", son7.shape)
+print("son 7 ortalama", round(float(son7.mean()), 4))
+years = days.year.to_numpy()
+valid = day_idx >= 30
+train_days = day_idx[(years <= 2023) & valid]
+val_days = day_idx[years == 2024]
+test_days = day_idx[years >= 2025]
+
+for name, d in [("train", train_days), ("validation", val_days), ("test", test_days)]:
+    print(name, "gün:", len(d), "yangın oranı:", round(Y[d].mean() * 100, 3))
+os.makedirs("figures", exist_ok = True)
+os.makedirs("results", exist_ok = True)
+n = Y.shape[1]
+months = days.month.to_numpy()
+c7 = end_k_day(7).astype(np.float32)
+komsu7 = convolve(c7, np.ones((1, 3, 3)), mode = "constant")[:, mask]
+del c7
+dsl = np.empty((T, n), dtype = np.float32)
+last = np.full(n, -400, dtype = np.int32)
+for t in range(T):
+    dsl[t] = np.minimum(t - last, 365)
+    last = np.where(Y[t] == 1, t, last)
+
+def climatology(tyears):
+    S, N = {}, {}
+    for y in tyears:
+        for m in range(1, 13):
+            sel = (years == y) & (months == m)
+            S[y, m] = Y[sel].sum(0).astype(np.float32)
+            N[y, m] = int(sel.sum())
+    Stot = {m: sum(S[y, m] for y in tyears) for m in range(1, 13)}
+    Ntot = {m: sum(N[y, m] for y in tyears) for m in range(1, 13)}
+    out = np.empty((T, n), dtype = np.float32)
+    for y in np.unique(years):
+        for m in range(1, 13):
+            sel = (years == y) & (months == m)
+            if not sel.any():
+                continue
+            if y in tyears:
+                out[sel] = (Stot[m] - S[y, m]) / (Ntot[m] - N[y, m])
+            else:
+                out[sel] = Stot[m] / Ntot[m]
+    return out
+
+iklim = climatology([2020, 2021, 2022, 2023])
+doy = days.dayofyear.to_numpy()
+ay = months.astype(np.float32)
+doy_sin = np.sin(2 * np.pi * doy / 365.25).astype(np.float32)
+doy_cos = np.cos(2 * np.pi * doy / 365.25).astype(np.float32)
+lat_c = LAT[mask].astype(np.float32)
+lon_c = LON[mask].astype(np.float32)
+NAMES = ["son1", "son7", "son30", "komsu7", "son_yangindan_gun", "iklim_hucre_ay", "ay", "doy_sin", "doy_cos", "enlem", "boylam"]
+dayf = [ay, doy_sin, doy_cos]
+
+def build(ti, ci, ik = iklim):
+    cols = [a[ti, ci] for a in [son1, son7, son30, komsu7, dsl, ik]] + [a[ti] for a in dayf] + [lat_c[ci], lon_c[ci]]
+    return np.column_stack(cols).astype(np.float32)
+
+def all_rows(d):
+    return np.repeat(d, n), np.tile(np.arange(n), len(d))
+
+rng = np.random.default_rng(42)
+NEG = 0.05
+keep = (Y[train_days] == 1) | (rng.random((len(train_days), n)) < NEG)
+r, c = np.nonzero(keep)
+ti_tr, ci_tr = train_days[r], c
+X_tr = build(ti_tr, ci_tr)
+y_tr = Y[ti_tr, ci_tr]
+w_tr = np.where(y_tr == 1, 1.0, 1.0 / NEG)
+ti_va, ci_va = all_rows(val_days)
+X_va = build(ti_va, ci_va)
+y_va = Y[ti_va, ci_va]
+ti_te, ci_te = all_rows(test_days)
+X_te = build(ti_te, ci_te)
+y_te = Y[ti_te, ci_te]
+print("train:", X_tr.shape, "pozitif", int(y_tr.sum()), flush = True)
+print("validation:", X_va.shape, "pozitif", int(y_va.sum()), flush = True)
+print("test:", X_te.shape, "pozitif", int(y_te.sum()), flush = True)
+
+specs = {
+    "Lojistik Regresyon": (lambda p: make_pipeline(StandardScaler(), LogisticRegression(C = p["C"], max_iter = 500)),
+        [{"C": c_} for c_ in [0.01, 0.1, 1, 10]]),
+    "Random Forest": (lambda p: RandomForestClassifier(n_estimators = 150, max_depth = p["d"], min_samples_leaf = p["l"], n_jobs = -1, random_state = 42),
+        [{"d": d_, "l": l_} for d_ in [8, 14] for l_ in [50, 200]]),
+    "XGBoost": (lambda p: XGBClassifier(n_estimators = 300, max_depth = p["d"], learning_rate = p["lr"], subsample = 0.8, colsample_bytree = 0.8, tree_method = "hist", n_jobs = 10, random_state = 42),
+        [{"d": d_, "lr": lr_} for d_ in [4, 6] for lr_ in [0.05, 0.1]]),
+    "HistGradientBoosting": (lambda p: HistGradientBoostingClassifier(max_iter = 200, learning_rate = p["lr"], max_leaf_nodes = p["ml"], random_state = 42),
+        [{"lr": lr_, "ml": ml_} for lr_ in [0.05, 0.1] for ml_ in [15, 31]]),
+}
+
+def fit_model(name, model, X, y, w):
+    if name == "Lojistik Regresyon":
+        model.fit(X, y, logisticregression__sample_weight = w)
+    else:
+        model.fit(X, y, sample_weight = w)
+    return model
+
+best, best_params, tuning = {}, {}, []
+for name, (make, grid) in specs.items():
+    top = -1
+    for p in grid:
+        model = fit_model(name, make(p), X_tr, y_tr, w_tr)
+        ap = average_precision_score(y_va, model.predict_proba(X_va)[:, 1])
+        tuning.append({"model": name, "parametre": json.dumps(p), "validation PR-AUC %": round(ap * 100, 3)})
+        print(name, p, "validation PR-AUC %", round(ap * 100, 3), flush = True)
+        if ap > top:
+            top, best[name], best_params[name] = ap, model, p
+pd.DataFrame(tuning).to_csv("results/ayar.csv", index = False)
+json.dump(best_params, open("results/en_iyi_ayarlar.json", "w"), ensure_ascii = False, indent = 2)
+
+col = {k: i for i, k in enumerate(NAMES)}
+scorers = {
+    "Rastgele": lambda X: np.full(len(X), y_tr.mean()),
+    "Dün yangın var mıydı": lambda X: X[:, col["son1"]],
+    "Son 7 gün yangın sayısı": lambda X: X[:, col["son7"]],
+    "Hücre-ay iklimi": lambda X: X[:, col["iklim_hucre_ay"]],
+}
+for name, m in best.items():
+    scorers[name] = (lambda mm: lambda X: mm.predict_proba(X)[:, 1])(m)
+prob = ["Lojistik Regresyon", "Random Forest", "XGBoost", "HistGradientBoosting"]
+S_va = {k: f(X_va) for k, f in scorers.items()}
+S_te = {k: f(X_te) for k, f in scorers.items()}
+jit = rng.random(len(y_te)) * 1e-9
+SJ = {k: v.astype(np.float64) + jit for k, v in S_te.items()}
+
+def best_thr(y, s):
+    p, rc, th = precision_recall_curve(y, s)
+    f = 2 * p[:-1] * rc[:-1] / np.maximum(p[:-1] + rc[:-1], 1e-12)
+    return th[np.argmax(f)]
+
+def topk(y, s, frac):
+    k = int(len(y) * frac)
+    top = np.argpartition(-s, k)[:k]
+    return y[top].sum() / y.sum()
+
+rows = []
+for k in scorers:
+    thr = best_thr(y_va, S_va[k])
+    pred = S_te[k] >= thr
+    tn, fp, fn, tp = confusion_matrix(y_te, pred).ravel()
+    rows.append({
+        "model": k,
+        "PR-AUC %": average_precision_score(y_te, S_te[k]) * 100,
+        "ROC-AUC %": roc_auc_score(y_te, S_te[k]) * 100,
+        "Precision %": tp / max(tp + fp, 1) * 100,
+        "Recall %": tp / (tp + fn) * 100,
+        "F1 %": 2 * tp / (2 * tp + fp + fn) * 100,
+        "Recall@top1% %": topk(y_te, SJ[k], 0.01) * 100,
+        "Recall@top5% %": topk(y_te, SJ[k], 0.05) * 100,
+        "Brier": brier_score_loss(y_te, S_te[k]) if k in prob else np.nan,
+        "esik": thr, "TP": tp, "FP": fp, "FN": fn, "TN": tn,
+    })
+tab = pd.DataFrame(rows).set_index("model").round(3)
+tab.to_csv("results/sonuclar.csv")
+print(tab.drop(columns = ["TP", "FP", "FN", "TN", "esik"]).to_string(), flush = True)
+print(tab[["TP", "FP", "FN", "TN", "esik"]].to_string(), flush = True)
+
+nv, nt = len(val_days), len(test_days)
+Ste = {k: v.reshape(nt, n) for k, v in S_te.items()}
+Sva = {k: v.reshape(nv, n) for k, v in S_va.items()}
+Yte = y_te.reshape(nt, n)
+Yva = y_va.reshape(nv, n)
+te_years, te_months = years[test_days], months[test_days]
+per = []
+for k in scorers:
+    per.append({"model": k, "2024 (validation)": average_precision_score(Yva.ravel(), Sva[k].ravel()) * 100,
+        "2025 (test)": average_precision_score(Yte[te_years == 2025].ravel(), Ste[k][te_years == 2025].ravel()) * 100,
+        "2026 Ocak-Haziran (test)": average_precision_score(Yte[te_years == 2026].ravel(), Ste[k][te_years == 2026].ravel()) * 100})
+pd.DataFrame(per).set_index("model").round(3).to_csv("results/donem_prauc.csv")
+mon = {}
+for k in scorers:
+    mon[k] = {}
+    for m in range(1, 13):
+        sel = te_months == m
+        if sel.any() and Yte[sel].sum() > 0:
+            mon[k][m] = average_precision_score(Yte[sel].ravel(), Ste[k][sel].ravel()) * 100
+pd.DataFrame(mon).round(3).to_csv("results/aylik_prauc.csv")
+
+boot = {k: [] for k in scorers}
+for b in range(100):
+    w = np.repeat(np.bincount(rng.integers(0, nt, nt), minlength = nt), n).astype(np.float64)
+    boot["Rastgele"].append((w * y_te).sum() / w.sum() * 100)
+    for k in scorers:
+        if k != "Rastgele":
+            boot[k].append(average_precision_score(y_te, S_te[k], sample_weight = w) * 100)
+ci = pd.DataFrame({k: {"alt %5": np.percentile(v, 5), "ortalama": np.mean(v), "ust %95": np.percentile(v, 95)} for k, v in boot.items()}).T.round(3)
+ci.to_csv("results/guven_araligi.csv")
+print(ci.to_string(), flush = True)
+pairs = [("Random Forest", "XGBoost"), ("Random Forest", "HistGradientBoosting"), ("Random Forest", "Lojistik Regresyon"), ("XGBoost", "HistGradientBoosting"), ("Random Forest", "Son 7 gün yangın sayısı")]
+fark = []
+for a, b_ in pairs:
+    d = np.array(boot[a]) - np.array(boot[b_])
+    fark.append({"A": a, "B": b_, "ortalama fark (puan)": d.mean(), "alt %5": np.percentile(d, 5), "ust %95": np.percentile(d, 95), "A büyük oranı %": (d > 0).mean() * 100})
+fark = pd.DataFrame(fark).round(3)
+fark.to_csv("results/model_farki.csv", index = False)
+print(fark.to_string(), flush = True)
+frs = [0.001, 0.005, 0.01, 0.02, 0.05, 0.1]
+ust = []
+for k in scorers:
+    d = {"model": k}
+    for f in frs:
+        rc_ = topk(y_te, SJ[k], f)
+        d["Recall@top" + format(f * 100, "g") + "% %"] = rc_ * 100
+        d["Lift@top" + format(f * 100, "g") + "%"] = rc_ / f
+    ust.append(d)
+ust = pd.DataFrame(ust).set_index("model").round(3)
+ust.to_csv("results/ust_dilim.csv")
+print(ust.to_string(), flush = True)
+Sj = {k: v.reshape(nt, n) for k, v in SJ.items()}
+gun = []
+for k in scorers:
+    for N_ in [50, 100, 500]:
+        idx_ = np.argpartition(-Sj[k], N_, axis = 1)[:, :N_]
+        hit = np.take_along_axis(Yte, idx_, axis = 1).sum()
+        gun.append({"model": k, "N": N_, "yakalanan yangın %": hit / Yte.sum() * 100, "lift": hit / Yte.sum() / (N_ / n)})
+gun = pd.DataFrame(gun).round(3)
+gun.to_csv("results/gunluk_topN.csv", index = False)
+print(gun.to_string(), flush = True)
+region = {}
+for b_, il in {"Marmara": ["Edirne", "Kirklareli", "Tekirdag", "Istanbul", "Kocaeli", "Sakarya", "Yalova", "Bilecik", "Bursa", "Balikesir", "Çanakkale"],
+    "Ege": ["Izmir", "Aydin", "Mugla", "Manisa", "Denizli", "Usak", "Kütahya", "Afyonkarahisar"],
+    "Akdeniz": ["Antalya", "Isparta", "Burdur", "Mersin", "Adana", "Hatay", "Osmaniye", "K. Maras"],
+    "İç Anadolu": ["Ankara", "Konya", "Karaman", "Aksaray", "Nigde", "Nevsehir", "Kirsehir", "Kinkkale", "Kayseri", "Yozgat", "Eskisehir", "Çankiri", "Sivas"],
+    "Karadeniz": ["Bolu", "Düzce", "Zinguldak", "Bartın", "Karabük", "Kastamonu", "Sinop", "Samsun", "Amasya", "Çorum", "Tokat", "Ordu", "Giresun", "Gümüshane", "Bayburt", "Trabzon", "Rize", "Artvin"],
+    "Doğu Anadolu": ["Erzurum", "Erzincan", "Kars", "Ardahan", "Agri", "Iğdir", "Van", "Hakkari", "Bitlis", "Mus", "Bingöl", "Elazig", "Tunceli", "Malatya"],
+    "Güneydoğu Anadolu": ["Gaziantep", "Kilis", "Adiyaman", "Sanliurfa", "Diyarbakir", "Mardin", "Batman", "Siirt", "Sirnak"]}.items():
+    for i_ in il:
+        region[i_] = b_
+il_gdf = gpd.read_file("data/geo/tr.json").to_crs(4326)
+pts = gpd.GeoDataFrame({"hid": np.arange(n)}, geometry = gpd.points_from_xy(lon_c, lat_c), crs = 4326)
+eslesme = gpd.sjoin_nearest(pts, il_gdf[["name", "geometry"]], how = "left").drop_duplicates("hid").sort_values("hid")
+cell_region = eslesme["name"].map(region).to_numpy()
+breg = []
+for rg in ["Marmara", "Ege", "Akdeniz", "İç Anadolu", "Karadeniz", "Doğu Anadolu", "Güneydoğu Anadolu"]:
+    cols_ = cell_region == rg
+    d = {"bölge": rg, "hücre": int(cols_.sum()), "yangın oranı %": Yte[:, cols_].mean() * 100}
+    for k in ["Son 7 gün yangın sayısı", "Lojistik Regresyon", "Random Forest", "XGBoost", "HistGradientBoosting"]:
+        d[k] = average_precision_score(Yte[:, cols_].ravel(), Ste[k][:, cols_].ravel()) * 100
+    breg.append(d)
+breg = pd.DataFrame(breg).set_index("bölge").round(3)
+breg.to_csv("results/bolge_prauc.csv")
+print(breg.to_string(), flush = True)
+cv = []
+for ty in [2022, 2023, 2024, 2025]:
+    trn = list(range(2020, ty))
+    ik = climatology(trn)
+    tr_d = day_idx[np.isin(years, trn) & valid]
+    te_d = day_idx[years == ty]
+    kp = (Y[tr_d] == 1) | (rng.random((len(tr_d), n)) < NEG)
+    r_, c_ = np.nonzero(kp)
+    ti_, ci_ = tr_d[r_], c_
+    Xf = build(ti_, ci_, ik)
+    yf = Y[ti_, ci_]
+    wf = np.where(yf == 1, 1.0, 1.0 / NEG)
+    ti2, ci2 = all_rows(te_d)
+    Xt = build(ti2, ci2, ik)
+    yt = Y[ti2, ci2]
+    sc = {"Son 7 gün yangın sayısı": Xt[:, col["son7"]], "Hücre-ay iklimi": Xt[:, col["iklim_hucre_ay"]]}
+    for name, (make, grid) in specs.items():
+        sc[name] = fit_model(name, make(best_params[name]), Xf, yf, wf).predict_proba(Xt)[:, 1]
+    jt = rng.random(len(yt)) * 1e-9
+    for k, s in sc.items():
+        cv.append({"test yılı": ty, "model": k, "PR-AUC %": average_precision_score(yt, s) * 100, "ROC-AUC %": roc_auc_score(yt, s) * 100,
+            "Recall@top5% %": topk(yt, s.astype(np.float64) + jt, 0.05) * 100, "yangın oranı %": yt.mean() * 100})
+    print("fold bitti:", ty, flush = True)
+cv = pd.DataFrame(cv).round(3)
+cv.to_csv("results/capraz_dogrulama.csv", index = False)
+ozet = cv.groupby("model")[["PR-AUC %", "Recall@top5% %"]].agg(["mean", "std"]).round(3)
+ozet.to_csv("results/capraz_ozet.csv")
+print(cv.pivot(index = "model", columns = "test yılı", values = "PR-AUC %").to_string(), flush = True)
+print(ozet.to_string(), flush = True)
+
+order = list(tab.sort_values("PR-AUC %").index)
+fig, ax = plt.subplots(figsize = (8, 5))
+vals = [tab.loc[k, "PR-AUC %"] for k in order]
+err = [[tab.loc[k, "PR-AUC %"] - ci.loc[k, "alt %5"] for k in order], [ci.loc[k, "ust %95"] - tab.loc[k, "PR-AUC %"] for k in order]]
+ax.barh(order, vals, xerr = np.abs(err))
+ax.set_xlabel("PR-AUC (%), test 2025-2026H1")
+ax.set_title("Model karşılaştırması (yalnızca NASA FIRMS)")
+fig.savefig("figures/10_model_karsilastirma.png", dpi = 150, bbox_inches = "tight")
+fig, ax = plt.subplots(figsize = (7, 5))
+for k in scorers:
+    if k != "Rastgele":
+        p, rc, _ = precision_recall_curve(y_te, S_te[k])
+        ax.plot(rc * 100, p * 100, label = k + " (" + str(round(tab.loc[k, "PR-AUC %"], 1)) + "%)")
+ax.axhline(y_te.mean() * 100, color = "gray", linestyle = "--", label = "Rastgele")
+ax.set_xlabel("Recall (%)")
+ax.set_ylabel("Precision (%)")
+ax.set_title("Precision-Recall eğrileri, test")
+ax.legend(fontsize = 7)
+fig.savefig("figures/11_pr_egrileri.png", dpi = 150, bbox_inches = "tight")
+fig, ax = plt.subplots(figsize = (6, 6))
+for k in prob:
+    fr, mp = calibration_curve(y_te, S_te[k], n_bins = 10, strategy = "quantile")
+    ax.plot(mp * 100, fr * 100, marker = "o", label = k)
+lim = [0.01, 100]
+ax.plot(lim, lim, color = "gray", linestyle = "--")
+ax.set_xscale("log")
+ax.set_yscale("log")
+ax.set_xlabel("Tahmin edilen olasılık (%)")
+ax.set_ylabel("Gerçekleşen yangın oranı (%)")
+ax.set_title("Kalibrasyon, test")
+ax.legend(fontsize = 8)
+fig.savefig("figures/12_kalibrasyon.png", dpi = 150, bbox_inches = "tight")
+champ = max(prob, key = lambda k: tab.loc[k, "PR-AUC %"])
+sub = rng.choice(len(y_te), size = 300000, replace = False)
+imp = permutation_importance(best[champ], X_te[sub], y_te[sub], scoring = "average_precision", n_repeats = 3, random_state = 42)
+o = np.argsort(imp.importances_mean)
+fig, ax = plt.subplots(figsize = (7, 5))
+ax.barh([NAMES[i] for i in o], imp.importances_mean[o] * 100)
+ax.set_xlabel("PR-AUC düşüşü (puan), permütasyon")
+ax.set_title("Özellik önemi, " + champ)
+fig.savefig("figures/13_ozellik_onemi.png", dpi = 150, bbox_inches = "tight")
+mdf = pd.DataFrame(mon)
+fig, ax = plt.subplots(figsize = (8, 5))
+for k in mdf.columns:
+    if k != "Rastgele":
+        ax.plot(mdf.index, mdf[k], marker = "o", label = k)
+ax.set_xlabel("Ay")
+ax.set_ylabel("PR-AUC (%)")
+ax.set_title("Aylara göre PR-AUC, test")
+ax.legend(fontsize = 7)
+fig.savefig("figures/14_aylik_prauc.png", dpi = 150, bbox_inches = "tight")
+print("en iyi model:", champ, flush = True)
+fig, ax = plt.subplots(figsize = (8, 5))
+for k in cv["model"].unique():
+    d = cv[cv["model"] == k]
+    ax.plot(d["test yılı"], d["PR-AUC %"], marker = "o", label = k)
+ax.set_xticks([2022, 2023, 2024, 2025])
+ax.set_xlabel("Test yılı (öncesindeki tüm yıllarla eğitildi)")
+ax.set_ylabel("PR-AUC (%)")
+ax.set_title("Zaman bazlı çapraz doğrulama")
+ax.legend(fontsize = 7)
+fig.savefig("figures/15_capraz_dogrulama.png", dpi = 150, bbox_inches = "tight")
+fig, ax = plt.subplots(figsize = (8, 5))
+g100 = gun[gun["N"] == 100].set_index("model")
+g100 = g100.drop("Rastgele").sort_values("yakalanan yangın %")
+ax.barh(g100.index, g100["yakalanan yangın %"])
+ax.set_xlabel("Her gün en riskli 100 hücrede yakalanan yangın (%)")
+ax.set_title("Günlük en riskli 100 hücre, test")
+fig.savefig("figures/16_gunluk_top100.png", dpi = 150, bbox_inches = "tight")
+fig, ax = plt.subplots(figsize = (9, 5))
+bm = breg.drop(columns = ["hücre", "yangın oranı %"])
+bm.plot.bar(ax = ax)
+ax.set_ylabel("PR-AUC (%)")
+ax.set_xlabel("")
+ax.set_title("Bölgelere göre PR-AUC, test")
+ax.legend(fontsize = 7)
+plt.setp(ax.get_xticklabels(), rotation = 30, ha = "right")
+fig.savefig("figures/17_bolge_prauc.png", dpi = 150, bbox_inches = "tight")

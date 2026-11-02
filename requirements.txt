@@ -11,3 +11,4 @@ netCDF4
 cdsapi
 xarray
 netCDF4
+xgboost
