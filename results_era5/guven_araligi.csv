@@ -1,0 +1,9 @@
+,alt %5,ortalama,ust %95
+Rastgele,0.263,0.282,0.305
+Dün yangın var mıydı,3.115,3.574,3.97
+Son 7 gün yangın sayısı,8.183,9.221,10.244
+Hücre-ay iklimi,7.028,7.985,8.842
+Lojistik Regresyon,14.586,16.263,18.043
+Random Forest,16.137,17.973,19.757
+XGBoost,15.786,17.374,19.203
+HistGradientBoosting,15.425,17.009,19.085

@@ -1,0 +1,25 @@
+test yılı,model,PR-AUC %,ROC-AUC %,Recall@top5% %,yangın oranı %
+2022,Son 7 gün yangın sayısı,8.122,69.145,41.567,0.267
+2022,Hücre-ay iklimi,5.915,81.594,57.152,0.267
+2022,Lojistik Regresyon,14.812,90.953,61.818,0.267
+2022,Random Forest,15.688,92.358,68.07,0.267
+2022,XGBoost,15.265,92.601,69.072,0.267
+2022,HistGradientBoosting,14.663,92.68,69.389,0.267
+2023,Son 7 gün yangın sayısı,10.543,72.02,47.27,0.446
+2023,Hücre-ay iklimi,9.753,82.202,57.083,0.446
+2023,Lojistik Regresyon,19.931,92.068,65.935,0.446
+2023,Random Forest,20.852,93.481,70.099,0.446
+2023,XGBoost,21.841,93.591,70.879,0.446
+2023,HistGradientBoosting,19.744,93.711,70.644,0.446
+2024,Son 7 gün yangın sayısı,10.513,72.162,47.539,0.517
+2024,Hücre-ay iklimi,9.71,83.107,56.145,0.517
+2024,Lojistik Regresyon,19.293,91.448,65.15,0.517
+2024,Random Forest,20.255,92.908,68.195,0.517
+2024,XGBoost,19.82,92.953,68.814,0.517
+2024,HistGradientBoosting,19.007,93.062,68.703,0.517
+2025,Son 7 gün yangın sayısı,9.237,68.834,41.084,0.365
+2025,Hücre-ay iklimi,8.409,82.432,53.169,0.365
+2025,Lojistik Regresyon,16.247,89.022,58.12,0.365
+2025,Random Forest,18.074,90.955,63.311,0.365
+2025,XGBoost,18.534,91.025,63.764,0.365
+2025,HistGradientBoosting,16.56,91.101,63.598,0.365

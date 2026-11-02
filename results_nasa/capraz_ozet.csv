@@ -1,0 +1,9 @@
+,PR-AUC %,PR-AUC %,Recall@top5% %,Recall@top5% %
+,mean,std,mean,std
+model,,,,
+HistGradientBoosting,15.97,2.44,65.932,3.552
+Hücre-ay iklimi,8.447,1.799,55.887,1.869
+Lojistik Regresyon,15.91,2.29,60.668,4.573
+Random Forest,17.276,2.168,66.195,3.371
+Son 7 gün yangın sayısı,9.604,1.16,44.365,3.517
+XGBoost,16.199,2.176,65.67,3.385

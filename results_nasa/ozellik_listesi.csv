@@ -1,0 +1,20 @@
+﻿#;Özellik;Grup;Kaynak;Durum;Ne için
+1;son7;Yangın geçmişi;NASA FIRMS;Elde (kodda);Hücrede son 7 günde yangın
+2;komsu7;Yangın geçmişi;NASA FIRMS;Elde (kodda);Komşu hücrelerde yangın
+3;doy_sin;Mevsim;Tarihten;Elde (kodda);Yangın mevsimi
+4;doy_cos;Mevsim;Tarihten;Elde (kodda);Yangın mevsimi
+5;sicaklik_c;Hava (bugün);ERA5-Land t2m;Ham veri elde, hesaplanacak;Sıcaklık
+6;bagil_nem;Hava (bugün);ERA5-Land t2m, d2m;Ham veri elde, hesaplanacak;Havanın kuruluğu
+7;vpd;Hava (bugün);ERA5-Land t2m, d2m;Ham veri elde, hesaplanacak;Yakıtı kurutma gücü
+8;ruzgar_hizi;Hava (bugün);ERA5-Land u10, v10;Ham veri elde, hesaplanacak;Yangın çıkışı ve yayılma
+9;yagis_mm;Hava (bugün);ERA5-Land tp;Ham veri elde, hesaplanacak;Yağışlı gün yangın az
+10;yagis_7g;Hava (geçmiş);ERA5-Land tp;Ham veri elde, hesaplanacak;Son hafta kuruluk
+11;yagis_30g;Hava (geçmiş);ERA5-Land tp;Ham veri elde, hesaplanacak;Aylık kuraklık
+12;sicaklik_max_7g;Hava (geçmiş);ERA5-Land t2m;Ham veri elde, hesaplanacak;Isı dalgası
+13;nem_min_7g;Hava (geçmiş);ERA5-Land t2m, d2m;Ham veri elde, hesaplanacak;Süren kuruluk
+14;son_yagistan_gun;Hava (geçmiş), ekstra;ERA5-Land tp;Ham veri elde, hesaplanacak;Kaç gündür yağış yok
+15;toprak_nemi;Toprak;ERA5-Land volumetric_soil_water_layer_1;Eklenecek (indirme);Yakıt nemi
+16;lai_yuksek;Bitki;ERA5-Land leaf_area_index_high_vegetation;Eklenecek (indirme);Orman/ağaç yeşilliği
+17;lai_alcak;Bitki;ERA5-Land leaf_area_index_low_vegetation;Eklenecek (indirme);Ot ve tarım yeşilliği
+18;kar_orani;Kar;ERA5-Land snow_cover;Eklenecek (indirme);Karlı hücrede yangın yok
+19;orman_pct, tarim_pct, calilik_pct, ciplak_pct, yerlesim_pct;Arazi örtüsü, ekstra;C3S/ESA CCI land cover (CDS, adı doğrulanacak);Eklenecek (indirme, ayrı ablation);Tarım/orman ayrımı, segmentli değerlendirme

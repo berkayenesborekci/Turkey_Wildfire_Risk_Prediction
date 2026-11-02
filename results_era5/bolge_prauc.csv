@@ -1,0 +1,8 @@
+bölge,hücre,yangın oranı %,Son 7 gün yangın sayısı,Lojistik Regresyon,Random Forest,XGBoost,HistGradientBoosting
+Marmara,778,0.303,3.393,5.739,8.315,7.622,7.083
+Ege,919,0.276,9.193,13.3,14.433,13.923,12.662
+Akdeniz,919,0.357,8.969,15.112,15.978,15.457,14.851
+İç Anadolu,1935,0.177,2.454,4.35,5.73,5.477,5.19
+Karadeniz,1239,0.102,2.294,5.66,7.28,7.256,6.948
+Doğu Anadolu,1522,0.115,4.314,8.102,9.565,9.586,9.18
+Güneydoğu Anadolu,795,1.043,16.638,28.642,30.168,28.86,29.078

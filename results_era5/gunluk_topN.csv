@@ -1,0 +1,25 @@
+model,N,yakalanan yangın %,lift
+Rastgele,50,0.488,0.791
+Rastgele,100,0.92,0.746
+Rastgele,500,6.16,0.999
+Dün yangın var mıydı,50,16.32,26.461
+Dün yangın var mıydı,100,18.64,15.111
+Dün yangın var mıydı,500,22.744,3.688
+Son 7 gün yangın sayısı,50,22.376,36.28
+Son 7 gün yangın sayısı,100,29.552,23.958
+Son 7 gün yangın sayısı,500,40.736,6.605
+Hücre-ay iklimi,50,22.2,35.995
+Hücre-ay iklimi,100,31.32,25.391
+Hücre-ay iklimi,500,55.032,8.923
+Lojistik Regresyon,50,27.512,44.608
+Lojistik Regresyon,100,38.008,30.813
+Lojistik Regresyon,500,60.0,9.728
+Random Forest,50,28.608,46.385
+Random Forest,100,39.872,32.324
+Random Forest,500,63.656,10.321
+XGBoost,50,28.44,46.113
+XGBoost,100,39.648,32.143
+XGBoost,500,63.896,10.36
+HistGradientBoosting,50,28.32,45.918
+HistGradientBoosting,100,39.088,31.689
+HistGradientBoosting,500,63.808,10.346
