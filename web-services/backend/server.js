@@ -19,7 +19,36 @@ const app = express();
 const PORT = 3000;
 
 const MAP_KEY = process.env.FIRMS_MAP_KEY;
-const DEFAULT_FIRE_BBOX = '26,35,45,42';
+const TURKEY_BOUNDS = {
+    west: 25.6,
+    south: 35.8,
+    east: 44.8,
+    north: 42.2,
+};
+const DEFAULT_FIRE_BBOX = [TURKEY_BOUNDS.west, TURKEY_BOUNDS.south, TURKEY_BOUNDS.east, TURKEY_BOUNDS.north].join(',');
+
+function clampBboxToTurkey(coordinates) {
+    const [west, south, east, north] = coordinates;
+    const clampedWest = Math.max(TURKEY_BOUNDS.west, Math.min(west, TURKEY_BOUNDS.east));
+    const clampedSouth = Math.max(TURKEY_BOUNDS.south, Math.min(south, TURKEY_BOUNDS.north));
+    const clampedEast = Math.max(TURKEY_BOUNDS.west, Math.min(east, TURKEY_BOUNDS.east));
+    const clampedNorth = Math.max(TURKEY_BOUNDS.south, Math.min(north, TURKEY_BOUNDS.north));
+
+    if (clampedWest >= clampedEast || clampedSouth >= clampedNorth) {
+        throw new Error('bbox Türkiye sınırları içinde olmalıdır');
+    }
+
+    return [clampedWest, clampedSouth, clampedEast, clampedNorth];
+}
+
+function isInsideTurkey(latitude, longitude) {
+    return (
+        latitude >= TURKEY_BOUNDS.south &&
+        latitude <= TURKEY_BOUNDS.north &&
+        longitude >= TURKEY_BOUNDS.west &&
+        longitude <= TURKEY_BOUNDS.east
+    );
+}
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -45,14 +74,18 @@ const getYanginlar = async (req, res) => {
             rawCoordinates.length !== 4 ||
             rawCoordinates.some((coordinate) => coordinate.trim() === '') ||
             !coordinates.every(Number.isFinite) ||
+            west >= east || south >= north ||
             west < -180 || east > 180 ||
-            south < -90 || north > 90 ||
-            west >= east || south >= north
+            south < -90 || north > 90
         ) {
             return res.status(400).json({ error: 'bbox geçerli bir koordinat kutusu olmalıdır' });
         }
 
-        bbox = coordinates.join(',');
+        try {
+            bbox = clampBboxToTurkey([west, south, east, north]).join(',');
+        } catch (error) {
+            return res.status(400).json({ error: error.message });
+        }
     }
 
     try {
@@ -68,21 +101,28 @@ const getYanginlar = async (req, res) => {
             stream
                 .pipe(csv())
                 .on('data', (data) => {
-                if (data.latitude && data.longitude) {
-                    // CSV'deki tüm kolonları tip dönüştürmeleriyle birlikte dinamik nesneye aktarır
-                    results.push({
-                        ...data, // Gelen bütün orijinal kolonları otomatik ekler
-                        latitude: parseFloat(data.latitude),
-                        longitude: parseFloat(data.longitude),
-                        bright_ti4: data.bright_ti4 ? parseFloat(data.bright_ti4) : null,
-                        bright_ti5: data.bright_ti5 ? parseFloat(data.bright_ti5) : null,
-                        scan: data.scan ? parseFloat(data.scan) : null,
-                        track: data.track ? parseFloat(data.track) : null,
-                        frp: data.frp ? parseFloat(data.frp) : 0,
-                        // Önceden yazdığımız frontend (index.html) kodları bozulmasın diye lat/lng takma adlarını da koruyoruz:
-                        lat: parseFloat(data.latitude),
-                        lng: parseFloat(data.longitude)
-                    });
+                    if (data.latitude && data.longitude) {
+                        const latitude = parseFloat(data.latitude);
+                        const longitude = parseFloat(data.longitude);
+
+                        if (!isInsideTurkey(latitude, longitude)) {
+                            return;
+                        }
+
+                        // CSV'deki tüm kolonları tip dönüştürmeleriyle birlikte dinamik nesneye aktarır
+                        results.push({
+                            ...data, // Gelen bütün orijinal kolonları otomatik ekler
+                            latitude,
+                            longitude,
+                            bright_ti4: data.bright_ti4 ? parseFloat(data.bright_ti4) : null,
+                            bright_ti5: data.bright_ti5 ? parseFloat(data.bright_ti5) : null,
+                            scan: data.scan ? parseFloat(data.scan) : null,
+                            track: data.track ? parseFloat(data.track) : null,
+                            frp: data.frp ? parseFloat(data.frp) : 0,
+                            // Önceden yazdığımız frontend (index.html) kodları bozulmasın diye lat/lng takma adlarını da koruyoruz:
+                            lat: latitude,
+                            lng: longitude
+                        });
                     }
                 })
                 .on('end', resolve)

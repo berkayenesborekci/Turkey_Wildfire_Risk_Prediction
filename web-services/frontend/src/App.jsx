@@ -1,7 +1,11 @@
+import { useState } from 'react'
+import CitySearch from './components/CitySearch'
 import FireMap from './components/FireMap'
 import './App.css'
 
 function App() {
+  const [province, setProvince] = useState(null)
+
   return (
     <div className="app-container">
       <header className="topbar">
@@ -20,13 +24,15 @@ function App() {
           </span>
         </a>
 
+        <CitySearch selected={province} onSelect={setProvince} />
+
         <div className="map-status" aria-label="Harita durumu">
           <span className="status-indicator" aria-hidden="true" />
-          <span>Canlı harita</span>
+          <span>{province ? province.name : 'Canlı harita'}</span>
         </div>
       </header>
       <main className="map-container">
-        <FireMap />
+        <FireMap province={province} />
       </main>
     </div>
   )
