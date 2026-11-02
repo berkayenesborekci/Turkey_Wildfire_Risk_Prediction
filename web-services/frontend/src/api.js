@@ -1,9 +1,5 @@
 import axios from 'axios'
 
-const api = axios.create({
-  baseURL: 'http://localhost:3000',
-})
-
 export async function fetchActiveFires(bbox, signal) {
   const { data } = await axios.get('/api/yanginlar', {
     params: { bbox },
@@ -34,7 +30,12 @@ function normalizeFireResponse(payload) {
   return []
 }
 
-export async function analyzePoint(lat, lng) {
-  const { data } = await api.post('/api/analyze', { lat, lng })
+export async function analyzePoint(lat, lng, date) {
+  const { data } = await axios.post('/api/analyze', { lat, lng, date })
+  return data
+}
+
+export async function fetchModelInfo() {
+  const { data } = await axios.get('/api/model-bilgi')
   return data
 }

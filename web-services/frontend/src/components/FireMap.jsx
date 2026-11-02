@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { GeoJSON, LayersControl, MapContainer, TileLayer, useMap } from 'react-leaflet'
-import { analyzePoint } from '../api'
+import { analyzePoint, fetchModelInfo } from '../api'
 import { ClickAnalyzer, FireMarkers } from '../helpers/bufferzone'
 import { calculateFireRisk, getRiskLevel } from '../helpers/fireRisk'
 import { getAddressFromCoords, getWeatherData } from '../helpers/ReverseGeocoding'
@@ -68,7 +68,15 @@ export default function FireMap({ province = null }) {
   const [activeDetail, setActiveDetail] = useState(0)
   const touchStartX = useRef(null)
   const outsideMask = useMemo(() => buildOutsideMask(turkeyGeoJson), [])
-  const analysis = useMutation({ mutationFn: ({ lat, lng }) => analyzePoint(lat, lng) })
+  const [modelDate, setModelDate] = useState('')
+  const analysis = useMutation({ mutationFn: ({ lat, lng, date }) => analyzePoint(lat, lng, date) })
+  const modelInfo = useQuery({
+    queryKey: ['model-info'],
+    queryFn: fetchModelInfo,
+    retry: false,
+    staleTime: Infinity,
+  })
+  const selectedDate = modelDate || modelInfo.data?.sonTarih || ''
   const address = useQuery({
     queryKey: ['address', selectedPoint?.lat, selectedPoint?.lng],
     queryFn: () => getAddressFromCoords(selectedPoint.lat, selectedPoint.lng),
@@ -90,7 +98,13 @@ export default function FireMap({ province = null }) {
   function handlePointSelect(point) {
     setSelectedPoint(point)
     setActiveDetail(0)
-    analysis.mutate(point)
+    analysis.mutate({ ...point, date: selectedDate || undefined })
+  }
+
+  function handleDateChange(event) {
+    const date = event.target.value
+    setModelDate(date)
+    if (selectedPoint && date) analysis.mutate({ ...selectedPoint, date })
   }
 
   function closeDetails() {
@@ -274,7 +288,12 @@ export default function FireMap({ province = null }) {
                       </div>
                     </div>
                     <p className="risk-summary">
-                      {weather.isError ? (
+                      {analysis.data ? (
+                        <>
+                          <strong style={{ color: riskLevel.color }}>{riskLevel.label}</strong> risk
+                          seviyesi. Eğitilmiş modelin {analysis.data.tarih} günü için geriye dönük tahmini.
+                        </>
+                      ) : weather.isError ? (
                         'Hava verisi alınamadığı için risk hesaplanamadı.'
                       ) : riskScore === null ? (
                         'Risk hesaplanıyor...'
@@ -286,6 +305,48 @@ export default function FireMap({ province = null }) {
                       )}
                     </p>
                   </div>
+
+                  {modelInfo.data && (
+                    <div className="model-box">
+                      <label className="model-date">
+                        <span>Model günü</span>
+                        <input
+                          type="date"
+                          min={modelInfo.data.ilkTarih}
+                          max={modelInfo.data.sonTarih}
+                          value={selectedDate}
+                          onChange={handleDateChange}
+                        />
+                      </label>
+                      {analysis.isPending && <p className="model-note">Model çalışıyor...</p>}
+                      {analysis.isError && (
+                        <p className="model-note">
+                          {analysis.error?.response?.data?.error ?? 'Model tahmini alınamadı, hava formülü kullanıldı.'}
+                        </p>
+                      )}
+                      {analysis.data && (
+                        <dl className="weather-list">
+                          <div>
+                            <dt>Model olasılığı</dt>
+                            <dd>%{(analysis.data.olasilik * 100).toFixed(2)}</dd>
+                          </div>
+                          <div>
+                            <dt>O gün sıralama</dt>
+                            <dd>
+                              {analysis.data.siralama.sira} / {analysis.data.siralama.toplam} hücre
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Gerçekte yangın</dt>
+                            <dd>{analysis.data.gercekYangin ? 'Evet' : 'Hayır'}</dd>
+                          </div>
+                        </dl>
+                      )}
+                      <p className="model-note">
+                        Geriye dönük model çıktısı ({modelInfo.data.donem}). Canlı tahmin değildir.
+                      </p>
+                    </div>
+                  )}
 
                   <dl className="address-list">
                     <div>

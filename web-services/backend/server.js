@@ -4,6 +4,7 @@ const csv = require('csv-parser');
 const { Readable } = require('stream');
 const path = require('path');
 const fs = require('fs');
+const { analyze, modelInfo } = require('./riskModel');
 
 const envPath = path.join(__dirname, '.env');
 if (fs.existsSync(envPath)) {
@@ -51,6 +52,7 @@ function isInsideTurkey(latitude, longitude) {
 }
 
 app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.json());
 
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
@@ -137,6 +139,36 @@ const getYanginlar = async (req, res) => {
         res.status(500).json({ error: 'Veri alınamadı' });
     }
 };
+
+app.get('/api/model-bilgi', (req, res) => {
+    try {
+        const info = modelInfo();
+        if (info === null) {
+            return res.status(503).json({ error: 'Model dosyaları bulunamadı' });
+        }
+        res.json(info);
+    } catch (error) {
+        console.error('Model bilgisi hatası:', error.message);
+        res.status(500).json({ error: 'Model bilgisi alınamadı' });
+    }
+});
+
+app.post('/api/analyze', (req, res) => {
+    const lat = Number(req.body?.lat);
+    const lng = Number(req.body?.lng);
+    const date = typeof req.body?.date === 'string' ? req.body.date : undefined;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return res.status(400).json({ error: 'lat ve lng sayı olmalıdır' });
+    }
+
+    try {
+        const result = analyze(lat, lng, date);
+        res.status(result.status).json(result.body);
+    } catch (error) {
+        console.error('Model analiz hatası:', error.message);
+        res.status(500).json({ error: 'Model analizi yapılamadı' });
+    }
+});
 
 // Keep the existing frontend route and expose the requested route as well.
 app.get(['/api/yanginlar', '/apin/yanginlar'], getYanginlar);
