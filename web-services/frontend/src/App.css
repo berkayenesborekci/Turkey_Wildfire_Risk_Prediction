@@ -231,7 +231,9 @@
 @media (prefers-reduced-motion: reduce) {
   .province-outline,
   .province-outline-halo,
-  .city-search-list {
+  .city-search-list,
+  .fire-status-spinner,
+  .fire-buffer-area {
     animation: none;
   }
 }
@@ -288,11 +290,71 @@
   height: 100%;
 }
 
+.fire-info-popup {
+  position: absolute;
+  z-index: 1200;
+  top: 18px;
+  left: 50%;
+  display: flex;
+  width: min(440px, calc(100% - 32px));
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  box-sizing: border-box;
+  padding: 18px;
+  border: 1px solid rgb(226 232 240 / 90%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 97%);
+  box-shadow: 0 14px 40px rgb(15 23 42 / 20%);
+  transform: translateX(-50%);
+  animation: fire-info-enter 180ms ease-out;
+}
+
+.fire-info-popup h2 {
+  margin: 0;
+  color: #17212f;
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.fire-info-close {
+  width: 32px;
+  height: 32px;
+}
+
+.fire-info-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 13px 0 0;
+}
+
+.fire-info-details div {
+  display: grid;
+  gap: 2px;
+}
+
+.fire-info-details dt {
+  color: #8994a1;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.fire-info-details dd {
+  margin: 0;
+  color: #263241;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .fire-data-status {
   position: absolute;
   z-index: 500;
   top: 16px;
-  left: 16px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   max-width: min(360px, calc(100% - 32px));
   padding: 9px 13px;
   border: 1px solid #e8edf0;
@@ -302,12 +364,92 @@
   color: #526171;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.4;
   pointer-events: none;
+}
+
+.fire-status-icon {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #e54832;
+}
+
+.fire-status-icon svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.fire-data-status.is-loading .fire-status-icon {
+  color: #3674d9;
+}
+
+.fire-data-status.is-zoom .fire-status-icon,
+.fire-data-status.is-empty .fire-status-icon {
+  color: #8994a1;
+}
+
+.fire-data-status.is-loaded .fire-status-icon {
+  color: #24a66a;
 }
 
 .fire-data-status.is-error {
   border-color: #f3b6ad;
+  background: rgb(255 249 248 / 97%);
   color: #b42318;
+}
+
+.fire-data-status.is-error .fire-status-icon {
+  color: #b42318;
+}
+
+.fire-status-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid #cfe0fb;
+  border-top-color: #3674d9;
+  border-radius: 50%;
+  animation: fire-status-spin 700ms linear infinite;
+}
+
+.fire-buffer-area {
+  animation: fire-buffer-dash 14s linear infinite, fire-buffer-pulse 3s ease-in-out infinite;
+}
+
+.fire-buffer-center {
+  filter: drop-shadow(0 1px 3px rgb(23 33 47 / 35%));
+}
+
+@keyframes fire-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fire-buffer-dash {
+  to {
+    stroke-dashoffset: -60;
+  }
+}
+
+@keyframes fire-buffer-pulse {
+  0%,
+  100% {
+    fill-opacity: 0.08;
+    stroke-opacity: 0.65;
+  }
+
+  50% {
+    fill-opacity: 0.16;
+    stroke-opacity: 1;
+  }
 }
 
 .zone-drawer {
@@ -674,6 +816,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.wind-direction {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wind-direction-arrow {
+  width: 17px;
+  height: 17px;
+  overflow: visible;
+  fill: #3674d9;
+  transform-origin: center;
+}
+
 .weather-message {
   grid-column: 1 / -1;
   color: #526171;
@@ -730,6 +887,17 @@
   }
 }
 
+@keyframes fire-info-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
 @keyframes drawer-spin {
   to {
     transform: rotate(360deg);
@@ -767,6 +935,10 @@
     bottom: 12px;
     left: 12px;
     width: min(340px, calc(100% - 24px));
+  }
+
+  .fire-info-popup {
+    top: 12px;
   }
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
-import { CircleMarker, Marker, Popup, useMap, useMapEvents } from 'react-leaflet'
+import { Circle, CircleMarker, Marker, useMap, useMapEvents } from 'react-leaflet'
 import { useQuery } from '@tanstack/react-query'
 import { fetchActiveFires } from '../api'
 import { containsPoint } from './geometry'
@@ -12,12 +12,51 @@ import fireIconUrl from '../assets/icon.svg'
 const FIRE_REFRESH_MS = 60 * 60 * 1000
 const MIN_FIRE_ZOOM = 7
 const MAP_REQUEST_DEBOUNCE_MS = 300
+const ANALYSIS_BUFFER_METERS = 10_000
 const fireMarkerIcon = L.icon({
   iconUrl: fireIconUrl,
   iconSize: [30, 30],
   iconAnchor: [15, 15],
-  popupAnchor: [0, -15],
 })
+
+function FireStatusIcon({ kind }) {
+  if (kind === 'loading') {
+    return <span className="fire-status-spinner" aria-hidden="true" />
+  }
+
+  if (kind === 'error') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 8v5m0 3h.01M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3l-7.5-13.1a2 2 0 0 0-3.4 0Z" />
+      </svg>
+    )
+  }
+
+  if (kind === 'zoom') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="10.8" cy="10.8" r="6.8" />
+        <path d="m16 16 4.5 4.5M10.8 7.5v6.6M7.5 10.8h6.6" />
+      </svg>
+    )
+  }
+
+  if (kind === 'empty') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 11v5m0-8h.01" />
+      </svg>
+    )
+  }
+
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 21s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12Z" />
+      <circle cx="12" cy="9" r="2.2" />
+    </svg>
+  )
+}
 
 
 function getVisibleBbox(map) {
@@ -35,7 +74,7 @@ function getVisibleBbox(map) {
   ].map((coordinate) => coordinate.toFixed(1)).join(',')
 }
 
-export function FireMarkers({ area = null }) {
+export function FireMarkers({ area = null, onFireSelect }) {
   const map = useMap()
   const [bbox, setBbox] = useState(null)
   const requestTimer = useRef(null)
@@ -58,7 +97,6 @@ export function FireMarkers({ area = null }) {
     staleTime: FIRE_REFRESH_MS,
     refetchInterval: FIRE_REFRESH_MS,
   })
-  // Sunucu kutu (bbox) bazlı filtreliyor; sınır dışında kalan noktaları burada eliyoruz.
   const fires = (Array.isArray(data) ? data : [])
     .map((fire) => ({
       ...fire,
@@ -69,18 +107,24 @@ export function FireMarkers({ area = null }) {
     // Bir il seçiliyse yalnızca o ilin sınırları içindeki noktalar kalır.
     .filter((fire) => !area || containsPoint(area.polygons, fire.lat, fire.lng))
   const status = isError
-    ? `Yangın verisi alınamadı: ${error.message}`
+    ? { kind: 'error', message: `Yangın verisi alınamadı: ${error.message}` }
     : bbox === null
-      ? 'Yangın noktaları için haritayı yakınlaştırın (zoom 7+).'
+      ? { kind: 'zoom', message: 'Yangın noktalarını görmek için haritayı yakınlaştırın (zoom 7+).' }
       : isFetching
-        ? 'Görünür alanın yangın verileri yükleniyor...'
+        ? { kind: 'loading', message: 'Görünür alanın yangın verileri yükleniyor...' }
         : fires.length === 0
-          ? area
-            ? `${area.name} sınırları içinde yangın noktası bulunamadı.`
-            : 'Bu görünür alanda yangın noktası bulunamadı.'
-          : area
-            ? `${area.name}: ${fires.length} yangın noktası gösteriliyor.`
-            : `${fires.length} yangın noktası gösteriliyor.`
+          ? {
+              kind: 'empty',
+              message: area
+                ? `${area.name} sınırları içinde yangın noktası bulunamadı.`
+                : 'Bu görünür alanda yangın noktası bulunamadı.',
+            }
+          : {
+              kind: 'loaded',
+              message: area
+                ? `${area.name}: ${fires.length} yangın noktası gösteriliyor.`
+                : `${fires.length} yangın noktası gösteriliyor.`,
+            }
 
   return (
     <>
@@ -91,27 +135,24 @@ export function FireMarkers({ area = null }) {
             key={`${lat}-${lng}-${index}`}
             position={[lat, lng]}
             icon={fireMarkerIcon}
-          >
-            <Popup>
-              <strong>Yangın potansiyeli</strong>
-              <br />
-              Tarih: {fire.acq_date} {fire.acq_time}
-              <br />
-              Güven: {fire.confidence}
-              <br />
-              Uydu: {fire.satellite}
-              {fire.frp != null && (
-                <>
-                  <br />
-                  FRP: {fire.frp} MW
-                </>
-              )}
-            </Popup>
-          </Marker>
+            eventHandlers={{
+              click() {
+                map.flyTo([lat, lng], Math.max(map.getZoom(), 11), { duration: 0.8 })
+                onFireSelect(fire)
+              },
+            }}
+          />
         )
       })}
-      <div className={`fire-data-status${isError ? ' is-error' : ''}`} role={isError ? 'alert' : 'status'} aria-live="polite">
-        {status}
+      <div
+        className={`fire-data-status is-${status.kind}`}
+        role={isError ? 'alert' : 'status'}
+        aria-live="polite"
+      >
+        <span className="fire-status-icon">
+          <FireStatusIcon kind={status.kind} />
+        </span>
+        <span>{status.message}</span>
       </div>
     </>
   )
@@ -129,10 +170,31 @@ export function ClickAnalyzer({ point, onPointSelect }) {
   if (!point) return null
 
   return (
-    <CircleMarker
-      center={[point.lat, point.lng]}
-      radius={20}
-      pathOptions={{ color: '#007aff', fillColor: '#007aff', fillOpacity: 0.6 }}
-    />
+    <>
+      <Circle
+        center={[point.lat, point.lng]}
+        radius={ANALYSIS_BUFFER_METERS}
+        pathOptions={{
+          className: 'fire-buffer-area',
+          color: '#e54832',
+          weight: 2,
+          opacity: 0.8,
+          dashArray: '7 8',
+          fillColor: '#e54832',
+          fillOpacity: 0.12,
+        }}
+      />
+      <CircleMarker
+        center={[point.lat, point.lng]}
+        radius={7}
+        pathOptions={{
+          className: 'fire-buffer-center',
+          color: '#fff',
+          weight: 3,
+          fillColor: '#e54832',
+          fillOpacity: 1,
+        }}
+      />
+    </>
   )
 }
