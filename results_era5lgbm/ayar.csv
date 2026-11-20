@@ -1,0 +1,21 @@
+model,parametre,validation PR-AUC %
+Lojistik Regresyon,"{""C"": 0.01}",19.486
+Lojistik Regresyon,"{""C"": 0.1}",19.478
+Lojistik Regresyon,"{""C"": 1}",19.478
+Lojistik Regresyon,"{""C"": 10}",19.478
+Random Forest,"{""d"": 8, ""l"": 50}",20.179
+Random Forest,"{""d"": 8, ""l"": 200}",19.358
+Random Forest,"{""d"": 14, ""l"": 50}",20.352
+Random Forest,"{""d"": 14, ""l"": 200}",19.371
+XGBoost,"{""d"": 4, ""lr"": 0.05}",20.496
+XGBoost,"{""d"": 4, ""lr"": 0.1}",18.787
+XGBoost,"{""d"": 6, ""lr"": 0.05}",19.818
+XGBoost,"{""d"": 6, ""lr"": 0.1}",18.901
+HistGradientBoosting,"{""lr"": 0.05, ""ml"": 15}",19.393
+HistGradientBoosting,"{""lr"": 0.05, ""ml"": 31}",18.681
+HistGradientBoosting,"{""lr"": 0.1, ""ml"": 15}",16.417
+HistGradientBoosting,"{""lr"": 0.1, ""ml"": 31}",15.439
+LightGBM,"{""nl"": 31, ""lr"": 0.05}",18.735
+LightGBM,"{""nl"": 31, ""lr"": 0.1}",15.707
+LightGBM,"{""nl"": 63, ""lr"": 0.05}",18.233
+LightGBM,"{""nl"": 63, ""lr"": 0.1}",11.395

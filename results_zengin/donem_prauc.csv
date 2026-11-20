@@ -1,0 +1,10 @@
+model,2024 (validation),2025 (test),2026 Ocak-Haziran (test)
+Rastgele,0.517,0.365,0.115
+Dün yangın var mıydı,4.462,3.714,2.951
+Son 7 gün yangın sayısı,10.513,9.237,9.125
+Hücre-ay iklimi,9.71,8.396,5.714
+Lojistik Regresyon,18.009,15.276,16.567
+Random Forest,19.003,16.858,17.275
+XGBoost,18.16,16.255,17.363
+HistGradientBoosting,17.804,15.695,15.708
+Ortalama (RF+XGB+HGB),18.83,16.922,17.646

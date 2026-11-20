@@ -17,6 +17,7 @@ from sklearn.inspection import permutation_importance
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import average_precision_score, roc_auc_score, brier_score_loss, precision_recall_curve, confusion_matrix
 from xgboost import XGBClassifier
+from lightgbm import LGBMClassifier
 
 df = pd.read_csv("data/processed/fires_tr_2020_2026.csv", parse_dates = ["acq_date"])
 df = df[df["confidence"] != "l"]
@@ -75,7 +76,7 @@ for name, d in [("train", train_days), ("validation", val_days), ("test", test_d
     print(name, "gün:", len(d), "yangın oranı:", round(Y[d].mean() * 100, 3))
 MODE = sys.argv[1] if len(sys.argv) > 1 else "nasa"
 BOOT = int(sys.argv[2]) if len(sys.argv) > 2 else 100
-BASLIK = {"nasa": "yalnızca NASA FIRMS", "era5": "NASA FIRMS + ERA5", "era5gecmis": "NASA FIRMS + ERA5, yalnızca geçmiş hava", "era5export": "NASA FIRMS + ERA5", "era5ek": "NASA FIRMS + ERA5 + toprak nemi, LAI, kar", "veriseti": "nihai veri seti"}[MODE]
+BASLIK = {"nasa": "yalnızca NASA FIRMS", "era5": "NASA FIRMS + ERA5", "era5gecmis": "NASA FIRMS + ERA5, yalnızca geçmiş hava", "era5export": "NASA FIRMS + ERA5 + zengin yangın geçmişi", "era5ek": "NASA FIRMS + ERA5 + toprak nemi, LAI, kar", "zengin": "NASA FIRMS + zengin yangın geçmişi", "era5zengin": "NASA FIRMS + ERA5 + zengin yangın geçmişi", "era5lgbm": "NASA FIRMS + ERA5 + zengin yangın geçmişi + LightGBM", "veriseti": "nihai veri seti"}[MODE]
 OUT_R = "results" if MODE == "nasa" else "results_" + MODE
 OUT_F = "figures" if MODE == "nasa" else "figures_" + MODE
 os.makedirs(OUT_F, exist_ok = True)
@@ -120,7 +121,7 @@ doy_cos = np.cos(2 * np.pi * doy / 365.25).astype(np.float32)
 lat_c = LAT[mask].astype(np.float32)
 lon_c = LON[mask].astype(np.float32)
 NAMES = ["son1", "son7", "son30", "komsu7", "son_yangindan_gun", "iklim_hucre_ay", "ay", "doy_sin", "doy_cos", "enlem", "boylam"]
-if MODE == "nasa":
+if MODE in ("nasa", "zengin"):
     era, era_names = [], []
 else:
     ds = xr.concat([xr.open_dataset(f)[["t2m", "d2m", "u10", "v10", "tp"]] for f in sorted(glob.glob("data/era5_tr/era5land_*_12utc_tr.nc"))], dim = "valid_time", coords = "minimal", compat = "override")
@@ -160,7 +161,7 @@ else:
     today_names = ["sicaklik_c", "bagil_nem", "vpd", "ruzgar_hizi", "yagis_mm"]
     past = [past_sum(7), past_sum(30), past_win(tc, np.maximum), past_win(rh, np.minimum), dsr]
     past_names = ["yagis_7g", "yagis_30g", "sicaklik_max_7g", "nem_min_7g", "son_yagistan_gun"]
-    era, era_names = (today + past, today_names + past_names) if MODE in ("era5", "era5export", "era5ek", "veriseti") else (past, past_names)
+    era, era_names = (today + past, today_names + past_names) if MODE in ("era5", "era5export", "era5ek", "veriseti", "era5zengin", "era5lgbm") else (past, past_names)
     if MODE in ("era5ek", "veriseti"):
         dk = xr.concat([xr.open_dataset(f)[["swvl1", "lai_hv", "lai_lv", "snowc"]] for f in sorted(glob.glob("data/era5_ek_tr/era5land_ek_*_12utc_tr.nc"))], dim = "valid_time", coords = "minimal", compat = "override")
         dk = dk.assign_coords(valid_time = dk["valid_time"].dt.floor("D")).sel(valid_time = slice(days[0], days[-1])).sortby("latitude")
@@ -178,6 +179,34 @@ else:
         era_names = era_names + ["toprak_nemi", "lai_yuksek", "lai_alcak", "kar_orani"]
         del rk, dk
     del raw, ds
+if MODE in ("zengin", "era5zengin", "era5export", "era5lgbm"):
+    gi = (df["acq_date"] - days[0]).dt.days.to_numpy()
+    li = (df["lat_i"] - 358).to_numpy()
+    oi = (df["lon_i"] - 255).to_numpy()
+    ncube = np.zeros((T, len(lat_ids), len(lon_ids)), dtype = np.int32)
+    fcube = np.zeros((T, len(lat_ids), len(lon_ids)), dtype = np.float32)
+    np.add.at(ncube, (gi, li, oi), 1)
+    np.maximum.at(fcube, (gi, li, oi), df["frp"].to_numpy(dtype = np.float32))
+    csn = np.zeros((T + 1, len(lat_ids), len(lon_ids)), dtype = np.int32)
+    np.cumsum(ncube, axis = 0, dtype = np.int32, out = csn[1:])
+    def sum_n(k):
+        return csn[day_idx] - csn[np.maximum(day_idx - k, 0)]
+    def roll_max(a, k):
+        pad = np.concatenate([np.zeros((k, a.shape[1]), dtype = a.dtype), a])
+        out = pad[0:T].copy()
+        for j in range(1, k):
+            out = np.maximum(out, pad[j:j + T])
+        return out
+    fm = fcube[:, mask]
+    gy = np.where((day_idx >= 372)[:, None], (cs[np.maximum(day_idx - 357, 0)] - cs[np.maximum(day_idx - 372, 0)])[:, mask], 0).astype(np.float32)
+    zengin = [end_k_day(3)[:, mask].astype(np.float32), end_k_day(14)[:, mask].astype(np.float32), end_k_day(60)[:, mask].astype(np.float32), end_k_day(365)[:, mask].astype(np.float32),
+        convolve(end_k_day(30).astype(np.float32), np.ones((1, 3, 3)), mode = "constant")[:, mask],
+        convolve(end_k_day(7).astype(np.float32), np.ones((1, 5, 5)), mode = "constant")[:, mask],
+        convolve(end_k_day(30).astype(np.float32), np.ones((1, 5, 5)), mode = "constant")[:, mask],
+        gy, sum_n(7)[:, mask].astype(np.float32), roll_max(fm, 7), roll_max(fm, 30)]
+    era = era + zengin
+    era_names = era_names + ["son3", "son14", "son60", "son365", "komsu3_30", "komsu5_7", "komsu5_30", "gecen_yil_hafta", "son7_tespit", "son7_frp_max", "son30_frp_max"]
+    del ncube, fcube, csn, fm, gy
 NAMES = NAMES + era_names
 print("özellik sayısı:", len(NAMES), flush = True)
 dayf = [ay, doy_sin, doy_cos]
@@ -236,6 +265,9 @@ specs = {
     "HistGradientBoosting": (lambda p: HistGradientBoostingClassifier(max_iter = 200, learning_rate = p["lr"], max_leaf_nodes = p["ml"], random_state = 42),
         [{"lr": lr_, "ml": ml_} for lr_ in [0.05, 0.1] for ml_ in [15, 31]]),
 }
+if MODE == "era5lgbm":
+    specs["LightGBM"] = (lambda p: LGBMClassifier(n_estimators = 300, num_leaves = p["nl"], learning_rate = p["lr"], subsample = 0.8, subsample_freq = 1, colsample_bytree = 0.8, n_jobs = 10, random_state = 42, verbose = -1),
+        [{"nl": nl_, "lr": lr_} for nl_ in [31, 63] for lr_ in [0.05, 0.1]])
 
 def fit_model(name, model, X, y, w):
     if name == "Lojistik Regresyon":
@@ -267,6 +299,12 @@ scorers = {
 for name, m in best.items():
     scorers[name] = (lambda mm: lambda X: mm.predict_proba(X)[:, 1])(m)
 prob = ["Lojistik Regresyon", "Random Forest", "XGBoost", "HistGradientBoosting"]
+if MODE in ("zengin", "era5zengin", "era5export", "era5lgbm"):
+    scorers["Ortalama (RF+XGB+HGB)"] = lambda X: np.mean([best[k].predict_proba(X)[:, 1] for k in ("Random Forest", "XGBoost", "HistGradientBoosting")], axis = 0)
+    prob.append("Ortalama (RF+XGB+HGB)")
+if MODE == "era5lgbm":
+    scorers["Ortalama (RF+XGB+HGB+LGBM)"] = lambda X: np.mean([best[k].predict_proba(X)[:, 1] for k in ("Random Forest", "XGBoost", "HistGradientBoosting", "LightGBM")], axis = 0)
+    prob += ["LightGBM", "Ortalama (RF+XGB+HGB+LGBM)"]
 S_va = {k: f(X_va) for k, f in scorers.items()}
 S_te = {k: f(X_te) for k, f in scorers.items()}
 jit = rng.random(len(y_te)) * 1e-9
@@ -324,15 +362,15 @@ if MODE == "era5export":
     hi = pd.read_csv("results/hucre_il.csv")
     mdir = "web-services/backend/model"
     os.makedirs(mdir, exist_ok = True)
-    rf = "Random Forest"
-    pq = np.quantile(S_va[rf], np.linspace(0, 1, 1001))
+    ek = "Ortalama (RF+XGB+HGB)"
+    pq = np.quantile(S_va[ek], np.linspace(0, 1, 1001))
     with gzip.open(mdir + "/olasilik.f32.gz", "wb") as f:
-        f.write(np.round(Ste[rf], 6).astype("<f4").tobytes())
+        f.write(np.round(Ste[ek], 6).astype("<f4").tobytes())
     with gzip.open(mdir + "/gercek.u8.gz", "wb") as f:
         f.write(Yte.astype(np.uint8).tobytes())
     meta = {
-        "model": "Random Forest (NASA FIRMS + ERA5, " + str(len(NAMES)) + " özellik)",
-        "parametreler": best_params[rf],
+        "model": "Ortalama (RF+XGB+HGB), NASA FIRMS + ERA5 + zengin yangın geçmişi, " + str(len(NAMES)) + " özellik",
+        "parametreler": best_params,
         "donem": "geriye dönük (backtest): " + str(days[test_days[0]].date()) + " ile " + str(days[test_days[-1]].date()),
         "tarihler": [str(days[t].date()) for t in test_days],
         "hucre_sayisi": int(n),
@@ -341,8 +379,8 @@ if MODE == "era5export":
         "il": hi["il"].tolist(),
         "bolge": hi["bolge"].tolist(),
         "dogrulama_yuzdelik": [float(x) for x in pq],
-        "test_pr_auc": float(tab.loc[rf, "PR-AUC %"]),
-        "test_recall_top5": float(tab.loc[rf, "Recall@top5% %"]),
+        "test_pr_auc": float(tab.loc[ek, "PR-AUC %"]),
+        "test_recall_top5": float(tab.loc[ek, "Recall@top5% %"]),
         "yangin_orani": float(Yte.mean()),
     }
     json.dump(meta, open(mdir + "/meta.json", "w"), ensure_ascii = False)
@@ -375,6 +413,10 @@ ci = pd.DataFrame({k: {"alt %5": np.percentile(v, 5), "ortalama": np.mean(v), "u
 ci.to_csv(OUT_R + "/guven_araligi.csv")
 print(ci.to_string(), flush = True)
 pairs = [("Random Forest", "XGBoost"), ("Random Forest", "HistGradientBoosting"), ("Random Forest", "Lojistik Regresyon"), ("XGBoost", "HistGradientBoosting"), ("Random Forest", "Son 7 gün yangın sayısı")]
+if MODE in ("zengin", "era5zengin", "era5lgbm"):
+    pairs.append(("Ortalama (RF+XGB+HGB)", "Random Forest"))
+if MODE == "era5lgbm":
+    pairs += [("LightGBM", "XGBoost"), ("LightGBM", "Random Forest"), ("Ortalama (RF+XGB+HGB+LGBM)", "Ortalama (RF+XGB+HGB)")]
 fark = []
 for a, b_ in pairs:
     d = np.array(boot[a]) - np.array(boot[b_])
@@ -446,6 +488,10 @@ for ty in [2022, 2023, 2024, 2025]:
     sc = {"Son 7 gün yangın sayısı": Xt[:, col["son7"]], "Hücre-ay iklimi": Xt[:, col["iklim_hucre_ay"]]}
     for name, (make, grid) in specs.items():
         sc[name] = fit_model(name, make(best_params[name]), Xf, yf, wf).predict_proba(Xt)[:, 1]
+    if MODE in ("zengin", "era5zengin", "era5lgbm"):
+        sc["Ortalama (RF+XGB+HGB)"] = np.mean([sc[k] for k in ("Random Forest", "XGBoost", "HistGradientBoosting")], axis = 0)
+    if MODE == "era5lgbm":
+        sc["Ortalama (RF+XGB+HGB+LGBM)"] = np.mean([sc[k] for k in ("Random Forest", "XGBoost", "HistGradientBoosting", "LightGBM")], axis = 0)
     jt = rng.random(len(yt)) * 1e-9
     for k, s in sc.items():
         cv.append({"test yılı": ty, "model": k, "PR-AUC %": average_precision_score(yt, s) * 100, "ROC-AUC %": roc_auc_score(yt, s) * 100,
@@ -490,7 +536,7 @@ ax.set_ylabel("Gerçekleşen yangın oranı (%)")
 ax.set_title("Kalibrasyon, test")
 ax.legend(fontsize = 8)
 fig.savefig(OUT_F + "/12_kalibrasyon.png", dpi = 150, bbox_inches = "tight")
-champ = max(prob, key = lambda k: tab.loc[k, "PR-AUC %"])
+champ = max([k for k in prob if k in best], key = lambda k: tab.loc[k, "PR-AUC %"])
 sub = rng.choice(len(y_te), size = 300000, replace = False)
 imp = permutation_importance(best[champ], X_te[sub], y_te[sub], scoring = "average_precision", n_repeats = 3, random_state = 42)
 o = np.argsort(imp.importances_mean)
