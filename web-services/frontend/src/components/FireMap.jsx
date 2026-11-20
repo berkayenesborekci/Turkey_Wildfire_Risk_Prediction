@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { GeoJSON, LayersControl, MapContainer, TileLayer, useMap } from 'react-leaflet'
 import { analyzePoint, fetchModelInfo } from '../api'
 import { ClickAnalyzer, FireMarkers } from '../helpers/bufferzone'
-import { calculateFireRisk, getRiskLevel } from '../helpers/fireRisk'
+import { getRiskLevel } from '../helpers/fireRisk'
 import { getAddressFromCoords, getWeatherData } from '../helpers/ReverseGeocoding'
 import turkeyGeoJson from '../assets/turkey.json'
 
@@ -92,7 +92,8 @@ export default function FireMap({ province = null }) {
   })
 
   const backendRisk = Number(analysis.data?.risk)
-  const riskScore = Number.isFinite(backendRisk) ? Math.round(backendRisk) : calculateFireRisk(weather.data)
+  const riskScore = Number.isFinite(backendRisk) ? Math.round(backendRisk) : null
+  const modelError = analysis.isError ? analysis.error?.response?.data?.error ?? 'Model cevap vermedi' : null
   const riskLevel = riskScore === null ? null : getRiskLevel(riskScore)
 
   function handlePointSelect(point) {
@@ -293,15 +294,10 @@ export default function FireMap({ province = null }) {
                           <strong style={{ color: riskLevel.color }}>{riskLevel.label}</strong> risk
                           seviyesi. Eğitilmiş modelin {analysis.data.tarih} günü için geriye dönük tahmini.
                         </>
-                      ) : weather.isError ? (
-                        'Hava verisi alınamadığı için risk hesaplanamadı.'
-                      ) : riskScore === null ? (
-                        'Risk hesaplanıyor...'
+                      ) : modelError ? (
+                        modelError
                       ) : (
-                        <>
-                          <strong style={{ color: riskLevel.color }}>{riskLevel.label}</strong> risk
-                          seviyesi. Sıcaklık, nem, rüzgâr ve yağış verilerinden hesaplandı.
-                        </>
+                        'Model çalışıyor...'
                       )}
                     </p>
                   </div>
@@ -319,11 +315,6 @@ export default function FireMap({ province = null }) {
                         />
                       </label>
                       {analysis.isPending && <p className="model-note">Model çalışıyor...</p>}
-                      {analysis.isError && (
-                        <p className="model-note">
-                          {analysis.error?.response?.data?.error ?? 'Model tahmini alınamadı, hava formülü kullanıldı.'}
-                        </p>
-                      )}
                       {analysis.data && (
                         <dl className="weather-list">
                           <div>
