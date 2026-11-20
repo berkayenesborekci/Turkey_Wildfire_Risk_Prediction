@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const MODEL_DIR = path.join(__dirname, 'model');
+const MODEL_DIR = process.env.MODEL_DIR || path.join(__dirname, 'model');
 const RISK_LEVELS = [
     { limit: 25, label: 'Düşük' },
     { limit: 50, label: 'Orta' },

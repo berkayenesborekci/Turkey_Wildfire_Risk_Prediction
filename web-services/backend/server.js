@@ -17,7 +17,7 @@ if (fs.existsSync(envPath)) {
 }
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 const MAP_KEY = process.env.FIRMS_MAP_KEY;
 const TURKEY_BOUNDS = {
@@ -51,11 +51,17 @@ function isInsideTurkey(latitude, longitude) {
     );
 }
 
-app.use(express.static(path.join(__dirname, 'public')));
+const DIST = process.env.FRONTEND_DIST || path.join(__dirname, '..', 'frontend', 'dist');
+
+app.use(express.static(DIST));
 app.use(express.json());
 
 app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+    const index = path.join(DIST, 'index.html');
+    if (!fs.existsSync(index)) {
+        return res.status(503).type('text').send('Arayüz derlenmemiş: önce web-services/frontend içinde npm run build çalıştırın.');
+    }
+    res.sendFile(index);
 });
 
 const getYanginlar = async (req, res) => {
@@ -170,8 +176,7 @@ app.post('/api/analyze', (req, res) => {
     }
 });
 
-// Keep the existing frontend route and expose the requested route as well.
-app.get(['/api/yanginlar', '/apin/yanginlar'], getYanginlar);
+app.get('/api/yanginlar', getYanginlar);
 
 app.listen(PORT, () => {
     console.log(`Sunucu aktif: http://localhost:${PORT}`);
