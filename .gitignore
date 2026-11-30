@@ -16,3 +16,11 @@ data/era5_ek/
 data/era5_ek_tr/
 web-services/backend/model/
 data/final/cell_day_features.parquet
+data/processed/fires_tr_with_era5_filled.csv
+figures/00_kirpma_kontrol.png
+results_nasa/
+figures_nasa/
+results_era5lgbm/
+figures_era5lgbm/
+figures_era5export/
+data/landcover/
