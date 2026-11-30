@@ -1,9 +1,11 @@
+import { getRiskLevel } from '../../helpers/fireRisk'
+
 const GAUGE_RADIUS = 52
 const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_RADIUS
 
-function RiskGauge({ riskScore, riskLevel }) {
+function RiskGauge({ riskScore, riskLevel, isError }) {
   const label = riskScore === null
-    ? 'Yangın riski hesaplanıyor'
+    ? (isError ? 'Yangın riski hesaplanamadı' : 'Yangın riski hesaplanıyor')
     : `Yangın riski yüzde ${riskScore}, ${riskLevel.label}`
 
   return (
@@ -57,13 +59,29 @@ function ModelDetails({ modelInfo, selectedDate, onDateChange, analysis }) {
             </dd>
           </div>
           <div>
-            <dt>Gerçekte yangın</dt>
-            <dd>{analysis.data.gercekYangin ? 'Evet' : 'Hayır'}</dd>
+            <dt>Uydu tespiti</dt>
+            <dd>{analysis.data.gercekYangin ? 'Var' : 'Yok'}</dd>
           </div>
+          {analysis.data.orman && (
+            <div>
+              <dt>Orman/maki yangını</dt>
+              <dd>{analysis.data.orman.gercekYangin ? 'Var' : 'Yok'}</dd>
+            </div>
+          )}
+          {analysis.data.arazi && (
+            <div>
+              <dt>Hücrenin arazisi</dt>
+              <dd>
+                Orman %{analysis.data.arazi.orman} · Maki/çalı %{analysis.data.arazi.cali}
+                {' '}· Tarım %{analysis.data.arazi.tarim} · Çayır %{analysis.data.arazi.cayir}
+              </dd>
+            </div>
+          )}
         </dl>
       )}
       <p className="model-note">
         Geriye dönük model çıktısı ({modelInfo.data.donem}). Canlı tahmin değildir.
+        {' '}Uydu tespiti orman yangını olduğunu kesinleştirmez; orman ayrımı ESA arazi örtüsü haritasına (2019) dayanır.
       </p>
     </div>
   )
@@ -107,13 +125,13 @@ function RiskDetails({
           </svg>
         </span>
         <div>
-          <h3>Yangın riski</h3>
+          <h3>Yangın görülme riski</h3>
           <p>{selectedPoint.lat.toFixed(4)}°, {selectedPoint.lng.toFixed(4)}°</p>
         </div>
       </div>
 
       <div className="risk-overview" aria-live="polite">
-        <RiskGauge riskScore={riskScore} riskLevel={riskLevel} />
+        <RiskGauge riskScore={riskScore} riskLevel={riskLevel} isError={analysis.isError} />
         <p className="risk-summary">
           {analysis.data ? (
             <>
@@ -127,6 +145,14 @@ function RiskDetails({
           )}
         </p>
       </div>
+      {analysis.data?.orman && (
+        <p className="risk-summary">
+          Orman/maki yangını riski:{' '}
+          <strong style={{ color: getRiskLevel(analysis.data.orman.risk).color }}>
+            {analysis.data.orman.risk} ({analysis.data.orman.seviye})
+          </strong>
+        </p>
+      )}
 
       <ModelDetails
         modelInfo={modelInfo}
