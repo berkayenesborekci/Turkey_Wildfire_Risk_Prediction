@@ -25,7 +25,7 @@ Veri zamana göre bölündü: eğitim 2020-2023, doğrulama 2024, test 2025 ile 
 
 ERA5 hava değişkenlerini ekledik. Bugünün havası yaklaşık 1,3 puan kazandırdı, yalnızca geçmiş hava ise 0,16 puan. Toprak nemi, LAI ve kar belirgin kazanç getirmedi, bu yüzden bırakıldı.
 
-Yangın geçmişinden 11 ek özellik çıkardık, hepsi yalnızca geçmiş günlerden hesaplanıyor. Bunlarla ve RF, XGB, HGB ortalamasıyla en iyi kuruluma ulaştık. LightGBM'i de denedik, dörtlü ortalamanın kazancı çok küçük kaldı ve web servisine eklemedik. Ekip arkadaşımızın FRP (yangın şiddeti) regresyonunu kullanmadık: negatif örnek yok ve R² 0,664 değeri tespit anındaki uydu ölçümünden geliyor, bu ölçümler çıkarılınca R² 0,058 oluyor.
+Yangın geçmişinden 11 ek özellik çıkardık, hepsi yalnızca geçmiş günlerden hesaplanıyor. Bunlarla ve RF, XGB, HGB ortalamasıyla en iyi kuruluma ulaştık. LightGBM'i de denedik, dörtlü ortalamanın kazancı çok küçük kaldı ve web servisine eklemedik. Ekipte kurulan FRP (yangın şiddeti) regresyonunu kullanmadık: negatif örnek yok ve R² 0,664 değeri tespit anındaki uydu ölçümünden geliyor, bu ölçümler çıkarılınca R² 0,058 oluyor.
 
 ## Sonuçlar (test: 2025 - 2026 Haziran)
 
