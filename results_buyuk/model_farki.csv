@@ -1,0 +1,7 @@
+A,B,ortalama fark (puan),alt %5,ust %95,A büyük oranı %
+Random Forest,XGBoost,2.929,1.794,4.077,100.0
+Random Forest,HistGradientBoosting,7.346,5.372,9.43,100.0
+Random Forest,Lojistik Regresyon,0.337,-0.472,1.189,72.0
+XGBoost,HistGradientBoosting,4.417,3.344,5.59,100.0
+Random Forest,Son 7 gün yangın sayısı,7.673,6.337,9.255,100.0
+Ortalama (RF+XGB+HGB),Random Forest,-1.675,-2.823,-0.69,0.0

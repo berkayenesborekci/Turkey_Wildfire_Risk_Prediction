@@ -1,0 +1,17 @@
+model,parametre,validation PR-AUC %
+Lojistik Regresyon,"{""C"": 0.01}",9.954
+Lojistik Regresyon,"{""C"": 0.1}",9.953
+Lojistik Regresyon,"{""C"": 1}",9.952
+Lojistik Regresyon,"{""C"": 10}",9.952
+Random Forest,"{""d"": 8, ""l"": 50}",10.632
+Random Forest,"{""d"": 8, ""l"": 200}",9.878
+Random Forest,"{""d"": 14, ""l"": 50}",10.702
+Random Forest,"{""d"": 14, ""l"": 200}",9.802
+XGBoost,"{""d"": 4, ""lr"": 0.05}",7.652
+XGBoost,"{""d"": 4, ""lr"": 0.1}",8.321
+XGBoost,"{""d"": 6, ""lr"": 0.05}",8.27
+XGBoost,"{""d"": 6, ""lr"": 0.1}",7.919
+HistGradientBoosting,"{""lr"": 0.05, ""ml"": 15}",5.269
+HistGradientBoosting,"{""lr"": 0.05, ""ml"": 31}",6.176
+HistGradientBoosting,"{""lr"": 0.1, ""ml"": 15}",1.848
+HistGradientBoosting,"{""lr"": 0.1, ""ml"": 31}",1.643

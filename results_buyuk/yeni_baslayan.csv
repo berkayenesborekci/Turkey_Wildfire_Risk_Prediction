@@ -1,0 +1,10 @@
+model,PR-AUC %,rastgeleye göre kat,yeni başlayan PR-AUC %,yeni başlayan kat
+Rastgele,0.039,0.999,0.024,1.0
+Dün yangın var mıydı,2.028,51.949,0.024,1.0
+Son 7 gün yangın sayısı,6.007,153.875,0.895,36.89
+Hücre-ay iklimi,3.748,96.008,1.232,50.754
+Lojistik Regresyon,13.115,335.952,2.822,116.299
+Random Forest,13.54,346.839,2.734,112.682
+XGBoost,10.655,272.937,2.595,106.956
+HistGradientBoosting,6.342,162.456,1.707,70.347
+Ortalama (RF+XGB+HGB),11.909,305.059,2.797,115.256

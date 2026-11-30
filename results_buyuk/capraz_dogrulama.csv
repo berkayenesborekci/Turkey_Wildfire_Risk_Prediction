@@ -1,0 +1,29 @@
+test yılı,model,PR-AUC %,ROC-AUC %,Recall@top5% %,yangın oranı %
+2022,Son 7 gün yangın sayısı,4.327,80.869,64.168,0.027
+2022,Hücre-ay iklimi,1.943,88.651,74.079,0.027
+2022,Lojistik Regresyon,8.85,94.823,78.653,0.027
+2022,Random Forest,9.997,95.402,81.576,0.027
+2022,XGBoost,8.307,95.877,82.084,0.027
+2022,HistGradientBoosting,6.326,89.986,77.255,0.027
+2022,Ortalama (RF+XGB+HGB),9.138,96.096,82.465,0.027
+2023,Son 7 gün yangın sayısı,5.687,82.683,68.028,0.062
+2023,Hücre-ay iklimi,4.691,89.875,76.198,0.062
+2023,Lojistik Regresyon,9.864,95.841,81.318,0.062
+2023,Random Forest,10.97,96.697,84.477,0.062
+2023,XGBoost,8.039,89.479,75.654,0.062
+2023,HistGradientBoosting,7.282,87.843,76.743,0.062
+2023,Ortalama (RF+XGB+HGB),11.384,96.975,85.566,0.062
+2024,Son 7 gün yangın sayısı,5.148,80.617,63.829,0.075
+2024,Hücre-ay iklimi,3.245,87.147,67.207,0.075
+2024,Lojistik Regresyon,9.938,94.953,78.559,0.075
+2024,Random Forest,10.608,95.998,81.622,0.075
+2024,XGBoost,6.641,89.557,72.117,0.075
+2024,HistGradientBoosting,4.689,76.369,63.604,0.075
+2024,Ortalama (RF+XGB+HGB),8.976,96.312,82.838,0.075
+2025,Son 7 gün yangın sayısı,4.87,76.777,56.298,0.049
+2025,Hücre-ay iklimi,3.469,84.401,58.942,0.049
+2025,Lojistik Regresyon,9.687,92.345,69.102,0.049
+2025,Random Forest,10.919,94.501,74.878,0.049
+2025,XGBoost,7.638,87.707,66.736,0.049
+2025,HistGradientBoosting,5.692,80.945,62.491,0.049
+2025,Ortalama (RF+XGB+HGB),9.669,94.855,75.574,0.049
