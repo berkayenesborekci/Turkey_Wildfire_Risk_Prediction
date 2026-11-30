@@ -39,3 +39,31 @@ test('model dosyaları yoksa 503 döner', () => {
     assert.strictEqual(fresh.modelInfo(), null);
     assert.strictEqual(fresh.analyze(37.0, 30.7, '2025-08-01').status, 503);
 });
+
+test('orman modeli varsa ikinci risk ve arazi döner', () => {
+    const r = analyze(37.0, 30.7, '2025-08-01');
+    assert.ok(r.body.orman, 'backend/model/meta_orman.json yok: python src/train.py ormanexport');
+    assert.ok(r.body.orman.risk >= 0 && r.body.orman.risk <= 100);
+    assert.ok(['Düşük', 'Orta', 'Yüksek', 'Çok yüksek'].includes(r.body.orman.seviye));
+    assert.strictEqual(typeof r.body.orman.gercekYangin, 'boolean');
+    const toplam = r.body.arazi.orman + r.body.arazi.cali + r.body.arazi.tarim + r.body.arazi.cayir;
+    assert.ok(toplam >= 0 && toplam <= 100.5);
+});
+
+test('orman dosyaları yoksa ana cevap değişmez, orman null olur', () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'model-'));
+    for (const f of ['meta.json', 'olasilik.f32.gz', 'gercek.u8.gz']) fs.symlinkSync(path.join(__dirname, 'model', f), path.join(dir, f));
+    process.env.MODEL_DIR = dir;
+    delete require.cache[require.resolve('./riskModel')];
+    const fresh = require('./riskModel');
+    delete process.env.MODEL_DIR;
+    const r = fresh.analyze(37.0, 30.7, '2025-08-01');
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.orman, null);
+    assert.strictEqual(r.body.arazi, null);
+    assert.strictEqual(r.body.risk, analyze(37.0, 30.7, '2025-08-01').body.risk);
+    assert.strictEqual(fresh.modelInfo().ormanModeli, null);
+});

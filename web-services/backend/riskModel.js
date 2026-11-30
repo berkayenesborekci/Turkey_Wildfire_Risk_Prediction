@@ -39,7 +39,19 @@ function loadModel() {
     meta.lat_i.forEach((latI, i) => cellIndex.set(`${latI},${meta.lon_i[i]}`, i));
     const dateIndex = new Map(meta.tarihler.map((date, i) => [date, i]));
 
-    model = { meta, probabilities, actual, cellIndex, dateIndex };
+    let orman = null;
+    const ormanMetaPath = path.join(MODEL_DIR, 'meta_orman.json');
+    if (fs.existsSync(ormanMetaPath)) {
+        const ormanMeta = JSON.parse(fs.readFileSync(ormanMetaPath, 'utf8'));
+        const ormanProbabilities = new Float32Array(readGzip('olasilik_orman.f32.gz'));
+        const ormanActual = new Uint8Array(readGzip('gercek_orman.u8.gz'));
+        if (ormanProbabilities.length !== expected || ormanActual.length !== expected || ormanMeta.hucre_sayisi !== meta.hucre_sayisi || JSON.stringify(ormanMeta.tarihler) !== JSON.stringify(meta.tarihler) || ormanMeta.arazi.orman.length !== meta.hucre_sayisi) {
+            throw new Error('Orman model dosyalarının boyutu meta_orman.json ile uyuşmuyor');
+        }
+        orman = { meta: ormanMeta, probabilities: ormanProbabilities, actual: ormanActual };
+    }
+
+    model = { meta, probabilities, actual, cellIndex, dateIndex, orman };
     console.log(`Risk modeli yüklendi: ${meta.model}, ${meta.tarihler.length} gün, ${meta.hucre_sayisi} hücre`);
     return model;
 }
@@ -86,6 +98,7 @@ function modelInfo() {
         testPrAuc: meta.test_pr_auc,
         testRecallTop5: meta.test_recall_top5,
         mod: 'geriye_donuk',
+        ormanModeli: m.orman ? m.orman.meta.model : null,
     };
 }
 
@@ -121,6 +134,28 @@ function analyze(lat, lng, date) {
     const percentile = percentileOf(probability, meta.dogrulama_yuzdelik);
     const risk = riskFromPercentile(percentile);
 
+    let orman = null;
+    let arazi = null;
+    if (m.orman) {
+        const ormanProbability = m.orman.probabilities[offset + cell];
+        const ormanPercentile = percentileOf(ormanProbability, m.orman.meta.dogrulama_yuzdelik);
+        const ormanRisk = riskFromPercentile(ormanPercentile);
+        orman = {
+            risk: Math.round(ormanRisk * 10) / 10,
+            seviye: levelOf(ormanRisk),
+            olasilik: ormanProbability,
+            yuzdelik: ormanPercentile,
+            gercekYangin: m.orman.actual[offset + cell] === 1,
+        };
+        const share = (list) => Math.round(list[cell] * 1000) / 10;
+        arazi = {
+            orman: share(m.orman.meta.arazi.orman),
+            cali: share(m.orman.meta.arazi.cali),
+            tarim: share(m.orman.meta.arazi.tarim),
+            cayir: share(m.orman.meta.arazi.cayir),
+        };
+    }
+
     return {
         status: 200,
         body: {
@@ -134,6 +169,8 @@ function analyze(lat, lng, date) {
             il: meta.il[cell],
             bolge: meta.bolge[cell],
             gercekYangin: m.actual[offset + cell] === 1,
+            orman,
+            arazi,
             model: meta.model,
             mod: 'geriye_donuk',
             aciklama: 'Geriye dönük model çıktısı: seçilen günün gerçek ERA5 verisiyle eğitilmiş modelin tahmini. Canlı tahmin değildir.',
