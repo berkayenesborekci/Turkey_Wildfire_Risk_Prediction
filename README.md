@@ -12,6 +12,7 @@ Etiket "uydu bir yangın tespit etti" demek. Bu her zaman orman yangını değil
 | Türkiye ve il sınırları | `data/geo/turkey.json`, `data/geo/tr.json` | 81 il |
 | Hava | ERA5-Land (Copernicus CDS), günde bir kez 12:00 UTC | `t2m`, `d2m`, `u10`, `v10`, `tp`. İndirme: `src/dwn_era5.py` |
 | Ek ERA5 değişkenleri | ERA5-Land (Copernicus CDS), günde bir kez 12:00 UTC | `swvl1` (toprak nemi), `lai_hv`, `lai_lv` (yaprak alan indeksi), `snowc` (kar). İndirme: `src/dwn_era5_ek.py` |
+| Arazi örtüsü | ESA CCI Land Cover 2019, v2.1.1, 300 m (Copernicus CDS, `satellite-land-cover`) | Orman, maki/çalı, tarım ve çayır sınıflarına gruplandı. İndirme: `src/dwn_landcover.py` |
 
 VIIRS 375 m çözünürlükle küçük yangınları MODIS'ten (1 km) daha iyi yakalıyor. S-NPP uydusu 2012'den beri veri verdiği için geçmişi uzun. Hava için ERA5-Land seçtik, çünkü 0,1 derece çözünürlüğü yangın ızgarasıyla aynı.
 
@@ -26,6 +27,8 @@ Veri zamana göre bölündü: eğitim 2020-2023, doğrulama 2024, test 2025 ile 
 ERA5 hava değişkenlerini ekledik. Bugünün havası yaklaşık 1,3 puan kazandırdı, yalnızca geçmiş hava ise 0,16 puan. Toprak nemi, LAI ve kar belirgin kazanç getirmedi, bu yüzden bırakıldı.
 
 Yangın geçmişinden 11 ek özellik çıkardık, hepsi yalnızca geçmiş günlerden hesaplanıyor. Bunlarla ve RF, XGB, HGB ortalamasıyla en iyi kuruluma ulaştık. LightGBM'i de denedik, dörtlü ortalamanın kazancı çok küçük kaldı ve web servisine eklemedik. Ekipte kurulan FRP (yangın şiddeti) regresyonunu kullanmadık: negatif örnek yok ve R² 0,664 değeri tespit anındaki uydu ölçümünden geliyor, bu ölçümler çıkarılınca R² 0,058 oluyor.
+
+Son aşamada etiketi daraltmayı denedik, çünkü tespitlerin önemli kısmı tarla ve anız yakması gibi görünüyordu. Önce yalnızca büyük yangınlara baktık (en az 4 tespit ya da FRP en az 20 MW). Random Forest testte %13,5 PR-AUC aldı ve en riskli %5 hücre-günde büyük yangınların %78,9'unu yakaladı, ama test pozitiflerinin yaklaşık yarısı yine Güneydoğu'daydı. Yani büyüklük tarla yakmasını ayırmadı. Bunun üzerine ESA CCI arazi örtüsü haritasını ekledik. 2019 yılını seçtik, çünkü eğitim 2020'de başlıyor ve sonraki bir yılın haritası yanmış ormanı başka sınıfa geçirmiş olabilir. Tespitlerin %81'i tarım, %10'u orman pikselinde çıktı. Düşük güvenli olmayan tespitlerinin en az yarısı orman ya da maki pikselinde olan hücre-günleri "orman/maki yangını" saydık (3.716 hücre-gün). Bu etikette XGBoost testte %17,9 PR-AUC aldı, en riskli %5'te yangınların %74,8'i içinde. Güneydoğu'nun test pozitiflerindeki payı %1,6'ya indi. Bu model web servisinde ana riskin altında ikinci bir satır olarak gösteriliyor. Ana etiketi değiştirmedik, çünkü uydu tespiti yangının nedenini söylemiyor.
 
 ## Sonuçlar (test: 2025 - 2026 Haziran)
 
@@ -74,6 +77,8 @@ python src/train.py
 | `dwn_era5_ek.py`, `clip_era5_ek_tr.py` | Ek ERA5 değişkenlerini indirir ve Türkiye sınırına kırpar |
 | `eda.py`, `explore.py`, `make_cells.py` | Keşif analizi, kırpma kontrolü, hücre sayıları |
 | `hucre_il.py` | Her hücreyi bir ile ve bölgeye atar, ERA5 kapsamını kontrol eder |
+| `dwn_landcover.py`, `clip_landcover_tr.py` | ESA CCI arazi örtüsü haritasını indirir ve Türkiye'ye kırpar |
+| `hucre_arazi.py` | Her hücrenin orman, maki, tarım ve çayır payını ve her tespitin arazi sınıfını çıkarır (`results/hucre_arazi.csv`) |
 | `build_final_dataset.py` | Nihai olay tablosunu (`data/final/fires_tr_final.csv`) üretir |
 | `train.py` | Özellikler, bölme, modeller, ayar, değerlendirme ve grafikler |
 
@@ -89,6 +94,9 @@ python src/train.py
 | `era5zengin` | `era5` + 11 ek yangın geçmişi özelliği (32 özellik) ve model ortalaması |
 | `era5lgbm` | `era5zengin` özellikleri, modellere LightGBM eklenir |
 | `era5export` | `era5zengin` özellikleriyle RF+XGB+HGB ortalamasını web servisi için dışa aktarır (`web-services/backend/model`) |
+| `buyuk` | `era5zengin` özellikleri, etiket yalnızca büyük yangınlar (en az 4 tespit ya da FRP en az 20 MW) |
+| `orman` | `era5zengin` + hücrenin arazi payları (36 özellik), etiket orman/maki yangını |
+| `ormanexport` | `orman` modelini (XGBoost) web servisi için dışa aktarır |
 | `veriseti` | Nihai hücre-gün tablosu (`data/final/cell_day_features.parquet`) |
 
 `train.py` uzun sürer (modeller, ayar ve zaman bazlı çapraz doğrulama). `zengin` ve `era5zengin` yaklaşık 12 dakika sürdü.
@@ -121,6 +129,7 @@ data/processed   fires_type0_*.csv (tüm tespitler), fires_tr_2020_2026.csv (Tü
 data/geo         Türkiye ve il sınırları
 data/final       nihai veri seti (olay tablosu, hücre listesi, hücre-gün tablosu, VERI_KARTI.md)
 data/era5*       ERA5 ham ve kırpılmış veri (git'te yok)
+data/landcover   ESA CCI arazi örtüsü, Türkiye kesiti (git'te yok)
 src/             veri indirme, kırpma, analiz ve model kodu
 results/         NASA-only sayısal sonuçlar (csv, json)
 figures/         NASA-only grafikler
@@ -141,5 +150,6 @@ Hücre-gün tablosunu üretmek için: `python src/train.py veriseti`.
 
 ## Sıradaki adımlar
 
-1. Arazi örtüsü verisiyle etiketi orman yangınına daraltmayı değerlendirmek.
-2. Büyük yangın etiketini denemek.
+1. Orman/maki modelinin çapraz doğrulaması oynak, test skoru çoğunlukla 2025 yazından geliyor. 2026 yaz verisi gelince yeniden ölçmek.
+2. Arazi örtüsü yalnızca 2019 haritasından alınıyor. Yanan alanların sonraki yıllarda değişmesini hesaba katmak.
+3. Web arayüzünde Türkiye dışına tıklanınca kullanıcıya bir uyarı göstermek.
