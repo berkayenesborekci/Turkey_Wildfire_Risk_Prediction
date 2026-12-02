@@ -16,6 +16,7 @@ test('Türkiye içindeki nokta için risk döner', () => {
     assert.ok(r.body.risk >= 0 && r.body.risk <= 100);
     assert.ok(['Düşük', 'Orta', 'Yüksek', 'Çok yüksek'].includes(r.body.seviye));
     assert.strictEqual(r.body.siralama.toplam, 8107);
+    assert.ok(r.body.ortalamaOlasilik > 0 && r.body.ortalamaOlasilik < 0.05);
 });
 
 test('aralık dışı tarih 400 döner', () => {
@@ -46,6 +47,7 @@ test('orman modeli varsa ikinci risk ve arazi döner', () => {
     assert.ok(r.body.orman.risk >= 0 && r.body.orman.risk <= 100);
     assert.ok(['Düşük', 'Orta', 'Yüksek', 'Çok yüksek'].includes(r.body.orman.seviye));
     assert.strictEqual(typeof r.body.orman.gercekYangin, 'boolean');
+    assert.ok(r.body.orman.ortalamaOlasilik > 0 && r.body.orman.ortalamaOlasilik < r.body.ortalamaOlasilik);
     const toplam = r.body.arazi.orman + r.body.arazi.cali + r.body.arazi.tarim + r.body.arazi.cayir;
     assert.ok(toplam >= 0 && toplam <= 100.5);
 });

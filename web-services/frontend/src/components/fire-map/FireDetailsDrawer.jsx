@@ -11,7 +11,6 @@ function FireDetailsDrawer({
   onClose,
   activeDetail,
   onDetailChange,
-  riskScore,
   riskLevel,
   analysis,
   weather,
@@ -36,7 +35,6 @@ function FireDetailsDrawer({
     <RiskDetails
       key="risk"
       selectedPoint={selectedPoint}
-      riskScore={riskScore}
       riskLevel={riskLevel}
       analysis={analysis}
       address={address}

@@ -19,7 +19,7 @@ function App() {
             </svg>
           </span>
           <span className="brand-copy">
-            <span className="brand-name">Ateş İzleme</span>
+            <span className="brand-name">Yangın AI</span>
             <span className="brand-caption">TÜRKİYE YANGIN HARİTASI</span>
           </span>
         </a>

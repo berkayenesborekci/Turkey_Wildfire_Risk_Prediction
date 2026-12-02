@@ -144,6 +144,7 @@ function analyze(lat, lng, date) {
             risk: Math.round(ormanRisk * 10) / 10,
             seviye: levelOf(ormanRisk),
             olasilik: ormanProbability,
+            ortalamaOlasilik: m.orman.meta.yangin_orani ?? null,
             yuzdelik: ormanPercentile,
             gercekYangin: m.orman.actual[offset + cell] === 1,
         };
@@ -162,6 +163,8 @@ function analyze(lat, lng, date) {
             risk: Math.round(risk * 10) / 10,
             seviye: levelOf(risk),
             olasilik: probability,
+            // Test dönemindeki ortalama hücre-gün yangın oranı; olasılığı "ortalamanın kaç katı" diye okumak için.
+            ortalamaOlasilik: meta.yangin_orani ?? null,
             yuzdelik: percentile,
             siralama: { sira: higher + 1, toplam: meta.hucre_sayisi },
             tarih: day,

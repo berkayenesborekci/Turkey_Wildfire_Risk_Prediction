@@ -85,7 +85,6 @@ export default function FireMap({ province = null }) {
           onClose={closeDetails}
           activeDetail={activeDetail}
           onDetailChange={setActiveDetail}
-          riskScore={riskScore}
           riskLevel={riskLevel}
           analysis={analysis}
           weather={weather}

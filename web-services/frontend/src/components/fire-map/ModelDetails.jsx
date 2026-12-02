@@ -1,4 +1,5 @@
 import { formatModelDate } from '../../helpers/modelDate'
+import { formatCount, formatProbability, formatShare } from '../../helpers/riskText'
 
 const LAND_CLASSES = [
   { key: 'orman', label: 'Orman', color: '#269365' },
@@ -6,14 +7,6 @@ const LAND_CLASSES = [
   { key: 'tarim', label: 'Tarım', color: '#e3b04b' },
   { key: 'cayir', label: 'Çayır', color: '#c5dca6' },
 ]
-
-function DetectionBadge({ detected }) {
-  return (
-    <span className={`status-pill${detected ? ' is-detected' : ''}`}>
-      {detected ? 'Var' : 'Yok'}
-    </span>
-  )
-}
 
 function LandCover({ arazi }) {
   const known = LAND_CLASSES.map((item) => ({ ...item, value: arazi[item.key] }))
@@ -26,7 +19,7 @@ function LandCover({ arazi }) {
       <div
         className="land-cover-bar"
         role="img"
-        aria-label={parts.map((part) => `${part.label} yüzde ${part.value}`).join(', ')}
+        aria-label={parts.map((part) => `${part.label} ${formatShare(part.value)}`).join(', ')}
       >
         {parts
           .filter((part) => part.value > 0)
@@ -39,7 +32,7 @@ function LandCover({ arazi }) {
           <li key={part.key}>
             <i style={{ background: part.color }} aria-hidden="true" />
             <span>{part.label}</span>
-            <strong>%{part.value}</strong>
+            <strong>{formatShare(part.value)}</strong>
           </li>
         ))}
       </ul>
@@ -98,21 +91,28 @@ function ModelDetails({ modelInfo, selectedDate, onDateChange, analysis }) {
         <>
           <dl className="weather-list">
             <div>
-              <dt>Model olasılığı</dt>
-              <dd>%{(data.olasilik * 100).toFixed(2)}</dd>
-            </div>
-            <div>
-              <dt>O gün sıralama</dt>
-              <dd>{data.siralama.sira} / {data.siralama.toplam} hücre</dd>
-            </div>
-            <div>
-              <dt>Uydu tespiti</dt>
-              <dd><DetectionBadge detected={data.gercekYangin} /></dd>
+              <dt>Genel model olasılığı</dt>
+              <dd>{formatProbability(data.olasilik, true)}</dd>
             </div>
             {data.orman && (
               <div>
-                <dt>Orman/maki yangını</dt>
-                <dd><DetectionBadge detected={data.orman.gercekYangin} /></dd>
+                <dt>Orman modeli olasılığı</dt>
+                <dd>{formatProbability(data.orman.olasilik, true)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>O gün sıralama</dt>
+              <dd>{formatCount(data.siralama.sira)} / {formatCount(data.siralama.toplam)} kare</dd>
+            </div>
+            {data.ortalamaOlasilik && (
+              <div>
+                <dt>Türkiye ortalaması</dt>
+                <dd>
+                  {formatProbability(data.ortalamaOlasilik, true)}
+                  {data.orman?.ortalamaOlasilik && (
+                    <small className="cell-sub"> orman {formatProbability(data.orman.ortalamaOlasilik, true)}</small>
+                  )}
+                </dd>
               </div>
             )}
           </dl>
@@ -127,8 +127,9 @@ function ModelDetails({ modelInfo, selectedDate, onDateChange, analysis }) {
             <path d="M12 11v5M12 8h.01" />
           </svg>
           <span>
-            Geriye dönük model çıktısı, canlı tahmin değildir. Uydu tespiti orman yangını olduğunu
-            kesinleştirmez; orman ayrımı ESA arazi örtüsü haritasına (2019) dayanır.
+            Geriye dönük model çıktısı, canlı tahmin değildir. Risk seviyeleri olasılığın 2024'teki tüm
+            kare-günlerle karşılaştırılmasından gelir. Uydu tespiti orman yangını olduğunu kesinleştirmez;
+            orman ayrımı ESA arazi örtüsü haritasına (2019) dayanır.
           </span>
         </p>
       )}

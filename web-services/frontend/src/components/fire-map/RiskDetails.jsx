@@ -1,52 +1,45 @@
-import { getRiskLevel } from '../../helpers/fireRisk'
+import { getRiskLevel, RISK_LEVELS } from '../../helpers/fireRisk'
 import { formatModelDate } from '../../helpers/modelDate'
+import { describeDailyRank, describeRatio, formatCount, formatProbability } from '../../helpers/riskText'
 
-const GAUGE_RADIUS = 52
-const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_RADIUS
-
-function RiskGauge({ riskScore, riskLevel, isError }) {
-  const label = riskScore === null
-    ? (isError ? 'Yangın riski hesaplanamadı' : 'Yangın riski hesaplanıyor')
-    : `Yangın riski 100 üzerinden ${riskScore}, ${riskLevel.label}`
-
+function LevelBadge({ level, children }) {
   return (
-    <div className="risk-gauge" role="img" aria-label={label}>
-      <svg viewBox="0 0 118 118" aria-hidden="true">
-        <circle className="risk-gauge-track" cx="59" cy="59" r={GAUGE_RADIUS} />
-        <circle
-          className="risk-gauge-fill"
-          cx="59"
-          cy="59"
-          r={GAUGE_RADIUS}
-          stroke={riskLevel?.color}
-          strokeDasharray={GAUGE_CIRCUMFERENCE}
-          strokeDashoffset={GAUGE_CIRCUMFERENCE * (1 - (riskScore ?? 0) / 100)}
-        />
-      </svg>
-      <div className="risk-gauge-value">
-        <strong>{riskScore === null ? '--' : riskScore}</strong>
-        <span>/100</span>
-      </div>
+    <span className="level-badge" style={{ color: level.color, background: `${level.color}1a` }}>
+      {children ?? level.label}
+    </span>
+  )
+}
+
+function RiskLadder({ level }) {
+  return (
+    <div className="risk-ladder" role="img" aria-label={`Risk seviyesi: ${level.label}`}>
+      {RISK_LEVELS.map((step) => {
+        const active = step.label === level.label
+        return (
+          <div key={step.label} className={`risk-ladder-step${active ? ' is-active' : ''}`}>
+            <span style={active ? { background: step.color } : undefined} />
+            <small style={active ? { color: step.color } : undefined}>{step.label}</small>
+          </div>
+        )
+      })}
     </div>
   )
 }
 
-function RiskRow({ label, risk }) {
-  const score = Math.round(risk)
-  const level = getRiskLevel(score)
-
+function Outcome({ detected, children }) {
   return (
-    <div className="risk-row">
-      <div className="risk-row-top">
-        <span>{label}</span>
-        <strong style={{ color: level.color }}>
-          {score}
-          <small>/100 · {level.label}</small>
-        </strong>
-      </div>
-      <div className="risk-meter" aria-hidden="true">
-        <span style={{ width: `${score}%`, background: level.color }} />
-      </div>
+    <div className={`risk-outcome${detected ? ' is-fire' : ''}`}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {detected ? (
+          <path d="M12 21a6 6 0 0 1-6-6c0-2.3 1.1-4.2 3-6.2 0 2 .6 3 1.3 3.6.2-3.1 2.6-4.8 3.6-8.4 2.7 2.8 4.1 6.1 4.1 11a6 6 0 0 1-6 6Z" />
+        ) : (
+          <>
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="m8.5 12.2 2.4 2.3 4.6-4.8" />
+          </>
+        )}
+      </svg>
+      <span>{children}</span>
     </div>
   )
 }
@@ -67,9 +60,70 @@ function AddressDetails({ address }) {
   )
 }
 
-function RiskDetails({ selectedPoint, riskScore, riskLevel, analysis, address }) {
+function ModelAnswer({ data, level }) {
+  const ratio = describeRatio(data.olasilik, data.ortalamaOlasilik)
+
+  return (
+    <>
+      <section className="risk-hero" aria-label="Modelin tahmini">
+        <div className="risk-hero-top">
+          <LevelBadge level={level}>{level.label} risk</LevelBadge>
+          <span className="risk-date">{formatModelDate(data.tarih)}</span>
+        </div>
+        <RiskLadder level={level} />
+        <p className="risk-level-note">{level.note}</p>
+      </section>
+
+      <dl className="risk-facts">
+        <div>
+          <dt>Yangın görülme ihtimali</dt>
+          <dd>{formatProbability(data.olasilik)}</dd>
+          {ratio && <small>{ratio}</small>}
+        </div>
+        <div>
+          <dt>O gün Türkiye'de</dt>
+          <dd>{describeDailyRank(data.siralama.sira, data.siralama.toplam)}</dd>
+          <small>{formatCount(data.siralama.toplam)} kareden {formatCount(data.siralama.sira)}.</small>
+        </div>
+      </dl>
+
+      <p className="section-label risk-outcome-label">Gerçekte ne oldu?</p>
+      <Outcome detected={data.gercekYangin}>
+        {data.gercekYangin ? 'Uydu o gün bu karede yangın gördü' : 'Uydu o gün bu karede yangın görmedi'}
+      </Outcome>
+
+      {data.orman && <ForestAnswer orman={data.orman} />}
+
+      <p className="risk-scope">
+        Genel risk, tarla ve anız yakmaları dahil uydunun gördüğü tüm yangınları kapsar.
+      </p>
+    </>
+  )
+}
+
+function ForestAnswer({ orman }) {
+  const level = getRiskLevel(orman.risk)
+  const ratio = describeRatio(orman.olasilik, orman.ortalamaOlasilik)
+
+  return (
+    <section className="risk-forest" aria-label="Orman/maki yangını tahmini">
+      <div className="risk-forest-top">
+        <span>Orman/maki yangını</span>
+        <LevelBadge level={level} />
+      </div>
+      <p className="risk-forest-facts">
+        İhtimal {formatProbability(orman.olasilik)}
+        {ratio && <> · {ratio}</>}
+      </p>
+      <Outcome detected={orman.gercekYangin}>
+        {orman.gercekYangin ? 'Orman/maki alanında yangın görüldü' : 'Orman/maki alanında yangın görülmedi'}
+      </Outcome>
+    </section>
+  )
+}
+
+function RiskDetails({ selectedPoint, riskLevel, analysis, address }) {
   const modelError = analysis.isError ? analysis.error?.response?.data?.error ?? 'Model cevap vermedi' : null
-  const data = analysis.data
 
   return (
     <div className="detail-card">
@@ -82,40 +136,22 @@ function RiskDetails({ selectedPoint, riskScore, riskLevel, analysis, address })
         </span>
         <div>
           <h3>Yangın görülme riski</h3>
-          <p>{selectedPoint.lat.toFixed(4)}°, {selectedPoint.lng.toFixed(4)}°</p>
+          <p>{selectedPoint.lat.toFixed(4)}°, {selectedPoint.lng.toFixed(4)}° · yaklaşık 10 km'lik kare</p>
         </div>
       </div>
 
-      <div className="risk-overview" aria-live="polite">
-        <RiskGauge riskScore={riskScore} riskLevel={riskLevel} isError={analysis.isError} />
-        <div className="risk-summary">
-          {data ? (
-            <>
-              <strong style={{ color: riskLevel.color }}>{riskLevel.label} risk</strong>
-              <span>{formatModelDate(data.tarih)} için geriye dönük model tahmini</span>
-            </>
-          ) : modelError ? (
-            <span className="risk-summary-error">{modelError}</span>
-          ) : (
-            <span>Model çalışıyor...</span>
-          )}
-        </div>
-      </div>
-
-      {data && (
-        <>
-          {data.orman && (
-            <div className="risk-rows">
-              <RiskRow label="Tüm yangınlar" risk={data.risk} />
-              <RiskRow label="Orman/maki yangını" risk={data.orman.risk} />
-            </div>
-          )}
-          <p className="risk-hint">
-            Skor olasılık değildir. Modelin bu hücre-gün için verdiği olasılığın
-            (%{(data.olasilik * 100).toFixed(2)}) 2024'teki tüm hücre-günler arasındaki sırasını gösterir.
+      <div aria-live="polite">
+        {analysis.data && riskLevel ? (
+          <ModelAnswer data={analysis.data} level={riskLevel} />
+        ) : modelError ? (
+          <p className="analysis-message analysis-error" role="alert">{modelError}</p>
+        ) : (
+          <p className="analysis-message">
+            <span className="loading-indicator" aria-hidden="true" />
+            Model çalışıyor...
           </p>
-        </>
-      )}
+        )}
+      </div>
 
       <AddressDetails address={address} />
     </div>
