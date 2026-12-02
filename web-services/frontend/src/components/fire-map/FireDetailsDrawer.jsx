@@ -1,6 +1,8 @@
 import { useRef } from 'react'
 import DrawerHeader from './DrawerHeader'
 import DrawerPagination from './DrawerPagination'
+import { DETAIL_TABS } from './detailTabs'
+import ModelDetails from './ModelDetails'
 import RiskDetails from './RiskDetails'
 import WeatherDetails from './WeatherDetails'
 
@@ -24,10 +26,30 @@ function FireDetailsDrawer({
     if (touchStartX.current === null) return
     const deltaX = event.changedTouches[0].clientX - touchStartX.current
     if (Math.abs(deltaX) > 45) {
-      onDetailChange(Math.max(0, Math.min(1, activeDetail + (deltaX < 0 ? 1 : -1))))
+      const next = activeDetail + (deltaX < 0 ? 1 : -1)
+      onDetailChange(Math.max(0, Math.min(DETAIL_TABS.length - 1, next)))
     }
     touchStartX.current = null
   }
+
+  const slides = [
+    <RiskDetails
+      key="risk"
+      selectedPoint={selectedPoint}
+      riskScore={riskScore}
+      riskLevel={riskLevel}
+      analysis={analysis}
+      address={address}
+    />,
+    <ModelDetails
+      key="model"
+      modelInfo={modelInfo}
+      selectedDate={selectedDate}
+      onDateChange={onDateChange}
+      analysis={analysis}
+    />,
+    <WeatherDetails key="weather" weather={weather} />,
+  ]
 
   return (
     <aside className="zone-drawer" aria-labelledby="zone-drawer-title">
@@ -41,31 +63,18 @@ function FireDetailsDrawer({
           }}
           onTouchEnd={handleTouchEnd}
         >
-          <section
-            id="detail-panel-0"
-            className="drawer-slide"
-            role="tabpanel"
-            aria-labelledby="detail-tab-0"
-          >
-            <RiskDetails
-              selectedPoint={selectedPoint}
-              riskScore={riskScore}
-              riskLevel={riskLevel}
-              analysis={analysis}
-              modelInfo={modelInfo}
-              selectedDate={selectedDate}
-              onDateChange={onDateChange}
-              address={address}
-            />
-          </section>
-          <section
-            id="detail-panel-1"
-            className="drawer-slide"
-            role="tabpanel"
-            aria-labelledby="detail-tab-1"
-          >
-            <WeatherDetails weather={weather} />
-          </section>
+          {slides.map((slide, index) => (
+            <section
+              key={slide.key}
+              id={`detail-panel-${index}`}
+              className="drawer-slide"
+              role="tabpanel"
+              aria-labelledby={`detail-tab-${index}`}
+              inert={activeDetail !== index}
+            >
+              {slide}
+            </section>
+          ))}
         </div>
       </div>
       <DrawerPagination activeDetail={activeDetail} onSelect={onDetailChange} />

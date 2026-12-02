@@ -3,8 +3,8 @@ Rastgele,0.02,0.981,0.014,1.0
 Dün yangın var mıydı,0.696,34.155,0.014,1.0
 Son 7 gün yangın sayısı,1.987,97.509,0.183,12.944
 Hücre-ay iklimi,0.085,4.171,0.042,2.935
-Lojistik Regresyon,10.232,502.119,0.369,26.068
-Random Forest,13.878,681.041,1.721,121.555
-XGBoost,17.895,878.169,3.449,243.59
+Lojistik Regresyon,12.626,619.601,0.428,30.192
+Random Forest,13.878,681.041,1.721,121.554
+XGBoost,17.033,835.867,4.147,292.896
 HistGradientBoosting,3.031,148.742,0.491,34.7
-Ortalama (RF+XGB+HGB),10.842,532.054,2.349,165.863
+Ortalama (RF+XGB+HGB),9.828,482.294,2.266,160.063

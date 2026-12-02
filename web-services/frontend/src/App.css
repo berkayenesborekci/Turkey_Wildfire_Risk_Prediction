@@ -525,7 +525,6 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  padding: 16px;
 }
 
 .drawer-track {
@@ -539,7 +538,11 @@
 .drawer-slide {
   flex: 0 0 100%;
   min-width: 0;
+  box-sizing: border-box;
+  padding: 16px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #d6dce3 transparent;
 }
 
 .drawer-pagination {
@@ -578,7 +581,7 @@
 }
 
 .detail-card {
-  height: 100%;
+  min-height: 100%;
   box-sizing: border-box;
   padding: 16px;
   border: 1px solid #e9edf1;
@@ -641,13 +644,87 @@
 }
 
 .risk-gauge-value span {
-  font-size: 12px;
+  color: #8994a1;
+  font-size: 11px;
+  font-weight: 650;
 }
 
 .risk-summary {
+  display: grid;
+  gap: 4px;
   margin: 0;
   color: #526171;
   font-size: 12px;
+  line-height: 1.5;
+}
+
+.risk-summary strong {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.2px;
+}
+
+.risk-summary-error {
+  color: #b83225;
+}
+
+.risk-rows {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.risk-row {
+  padding: 10px 11px 11px;
+  border-radius: 10px;
+  background: #f7f9fb;
+}
+
+.risk-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.risk-row-top span {
+  color: #526171;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.risk-row-top strong {
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-row-top small {
+  margin-left: 3px;
+  color: #8994a1;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.risk-meter {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e7ebf0;
+}
+
+.risk-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 220ms ease;
+}
+
+.risk-hint {
+  margin: 12px 0 0;
+  color: #8994a1;
+  font-size: 11px;
   line-height: 1.5;
 }
 
@@ -942,28 +1019,151 @@
   }
 }
 
-.model-box {
-  margin: 14px 0;
-  padding: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 10px;
-}
-
 .model-date {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 0.9rem;
+  margin-top: 16px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 10px;
+  background: #f7f9fb;
+}
+
+.model-date span {
+  color: #526171;
+  font-size: 11px;
+  font-weight: 650;
 }
 
 .model-date input {
-  padding: 4px 6px;
-  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid #e3e8ee;
+  border-radius: 8px;
+  background: #fff;
+  color: #17212f;
+  color-scheme: light;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.model-date input:hover {
+  border-color: #d3dae2;
+}
+
+.model-date input:focus {
+  border-color: #f0a79b;
+  box-shadow: 0 0 0 3px rgb(229 72 50 / 12%);
+}
+
+.model-date input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e9edf1;
+  color: #65717f;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.status-pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-pill.is-detected {
+  background: #fff1ed;
+  color: #c93d28;
+}
+
+.section-label {
+  margin: 0 0 9px;
+  color: #8994a1;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.land-cover {
+  margin-top: 9px;
+  padding: 10px;
+  border-radius: 9px;
+  background: #f7f9fb;
+}
+
+.land-cover-bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  gap: 2px;
+  border-radius: 999px;
+  background: #e7ebf0;
+}
+
+.land-cover-bar span {
+  display: block;
+  height: 100%;
+}
+
+.land-cover-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  margin: 11px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.land-cover-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #526171;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.land-cover-legend i {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 3px;
+}
+
+.land-cover-legend strong {
+  margin-left: auto;
+  color: #263241;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .model-note {
-  margin: 8px 0 0;
-  font-size: 0.78rem;
-  opacity: 0.7;
+  color: #65717f;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.model-note-icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  fill: none;
+  stroke: #3674d9;
+  stroke-linecap: round;
+  stroke-width: 1.8;
 }

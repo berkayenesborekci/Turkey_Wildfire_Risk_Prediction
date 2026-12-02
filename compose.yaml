@@ -1,0 +1,32 @@
+name: turkey-wildfire
+
+services:
+  # Web arayüzü ve risk API'si: docker compose up -d --build
+  web:
+    build: ./web-services
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
+      - path: ./.env
+        required: false
+    environment:
+      PORT: 3000
+    # Modeli imaja gömmek yerine dışarıdan bağlamak için:
+    # volumes:
+    #   - ./web-services/backend/model:/app/backend/model:ro
+    restart: unless-stopped
+
+  # Veri hazırlama ve eğitim: docker compose run --rm ml python src/train.py <mod>
+  ml:
+    build:
+      context: .
+      dockerfile: Dockerfile.ml
+    profiles: ["ml"]
+    user: "${UID:-1000}:${GID:-1000}"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - .:/work

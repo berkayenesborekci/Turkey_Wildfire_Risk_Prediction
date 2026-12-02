@@ -1,0 +1,5 @@
+# Kök bağlam yalnızca Dockerfile.ml içindir. Veri imaja girmez, çalışma anında bağlanır.
+*
+!requirements.txt
+!src/
+**/__pycache__

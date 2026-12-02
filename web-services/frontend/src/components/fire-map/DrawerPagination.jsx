@@ -1,4 +1,4 @@
-const DETAIL_TABS = ['Risk', 'Hava']
+import { DETAIL_TABS } from './detailTabs'
 
 function DrawerPagination({ activeDetail, onSelect }) {
   function handleKeyDown(event, index) {

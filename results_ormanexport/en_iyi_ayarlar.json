@@ -1,13 +1,13 @@
 {
   "Lojistik Regresyon": {
-    "C": 0.01
+    "C": 0.1
   },
   "Random Forest": {
     "d": 14,
     "l": 50
   },
   "XGBoost": {
-    "d": 6,
+    "d": 4,
     "lr": 0.05
   },
   "HistGradientBoosting": {

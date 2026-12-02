@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { analyzePoint, fetchModelInfo } from '../api'
 import { getRiskLevel } from '../helpers/fireRisk'
 import { getAddressFromCoords, getWeatherData } from '../helpers/ReverseGeocoding'
+import { defaultModelDate } from '../helpers/modelDate'
 import FireDetailsDrawer from './fire-map/FireDetailsDrawer'
 import FireInfoCard from './fire-map/FireInfoCard'
 import MapView from './fire-map/MapView'
@@ -22,7 +23,7 @@ export default function FireMap({ province = null }) {
     retry: false,
     staleTime: Infinity,
   })
-  const selectedDate = modelDate || modelInfo.data?.sonTarih || ''
+  const selectedDate = modelDate || defaultModelDate(modelInfo.data?.ilkTarih, modelInfo.data?.sonTarih)
   const address = useQuery({
     queryKey: ['address', selectedPoint?.lat, selectedPoint?.lng],
     queryFn: () => getAddressFromCoords(selectedPoint.lat, selectedPoint.lng),

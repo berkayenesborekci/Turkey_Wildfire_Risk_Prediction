@@ -1,4 +1,5 @@
 import { getRiskLevel } from '../../helpers/fireRisk'
+import { formatModelDate } from '../../helpers/modelDate'
 
 const GAUGE_RADIUS = 52
 const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_RADIUS
@@ -6,7 +7,7 @@ const GAUGE_CIRCUMFERENCE = 2 * Math.PI * GAUGE_RADIUS
 function RiskGauge({ riskScore, riskLevel, isError }) {
   const label = riskScore === null
     ? (isError ? 'Yangın riski hesaplanamadı' : 'Yangın riski hesaplanıyor')
-    : `Yangın riski yüzde ${riskScore}, ${riskLevel.label}`
+    : `Yangın riski 100 üzerinden ${riskScore}, ${riskLevel.label}`
 
   return (
     <div className="risk-gauge" role="img" aria-label={label}>
@@ -24,65 +25,28 @@ function RiskGauge({ riskScore, riskLevel, isError }) {
       </svg>
       <div className="risk-gauge-value">
         <strong>{riskScore === null ? '--' : riskScore}</strong>
-        <span>%</span>
+        <span>/100</span>
       </div>
     </div>
   )
 }
 
-function ModelDetails({ modelInfo, selectedDate, onDateChange, analysis }) {
-  if (!modelInfo.data) return null
+function RiskRow({ label, risk }) {
+  const score = Math.round(risk)
+  const level = getRiskLevel(score)
 
   return (
-    <div className="model-box">
-      <label className="model-date">
-        <span>Model günü</span>
-        <input
-          type="date"
-          min={modelInfo.data.ilkTarih}
-          max={modelInfo.data.sonTarih}
-          value={selectedDate}
-          onChange={onDateChange}
-        />
-      </label>
-      {analysis.isPending && <p className="model-note">Model çalışıyor...</p>}
-      {analysis.data && (
-        <dl className="weather-list">
-          <div>
-            <dt>Model olasılığı</dt>
-            <dd>%{(analysis.data.olasilik * 100).toFixed(2)}</dd>
-          </div>
-          <div>
-            <dt>O gün sıralama</dt>
-            <dd>
-              {analysis.data.siralama.sira} / {analysis.data.siralama.toplam} hücre
-            </dd>
-          </div>
-          <div>
-            <dt>Uydu tespiti</dt>
-            <dd>{analysis.data.gercekYangin ? 'Var' : 'Yok'}</dd>
-          </div>
-          {analysis.data.orman && (
-            <div>
-              <dt>Orman/maki yangını</dt>
-              <dd>{analysis.data.orman.gercekYangin ? 'Var' : 'Yok'}</dd>
-            </div>
-          )}
-          {analysis.data.arazi && (
-            <div>
-              <dt>Hücrenin arazisi</dt>
-              <dd>
-                Orman %{analysis.data.arazi.orman} · Maki/çalı %{analysis.data.arazi.cali}
-                {' '}· Tarım %{analysis.data.arazi.tarim} · Çayır %{analysis.data.arazi.cayir}
-              </dd>
-            </div>
-          )}
-        </dl>
-      )}
-      <p className="model-note">
-        Geriye dönük model çıktısı ({modelInfo.data.donem}). Canlı tahmin değildir.
-        {' '}Uydu tespiti orman yangını olduğunu kesinleştirmez; orman ayrımı ESA arazi örtüsü haritasına (2019) dayanır.
-      </p>
+    <div className="risk-row">
+      <div className="risk-row-top">
+        <span>{label}</span>
+        <strong style={{ color: level.color }}>
+          {score}
+          <small>/100 · {level.label}</small>
+        </strong>
+      </div>
+      <div className="risk-meter" aria-hidden="true">
+        <span style={{ width: `${score}%`, background: level.color }} />
+      </div>
     </div>
   )
 }
@@ -103,17 +67,9 @@ function AddressDetails({ address }) {
   )
 }
 
-function RiskDetails({
-  selectedPoint,
-  riskScore,
-  riskLevel,
-  analysis,
-  modelInfo,
-  selectedDate,
-  onDateChange,
-  address,
-}) {
+function RiskDetails({ selectedPoint, riskScore, riskLevel, analysis, address }) {
   const modelError = analysis.isError ? analysis.error?.response?.data?.error ?? 'Model cevap vermedi' : null
+  const data = analysis.data
 
   return (
     <div className="detail-card">
@@ -132,34 +88,35 @@ function RiskDetails({
 
       <div className="risk-overview" aria-live="polite">
         <RiskGauge riskScore={riskScore} riskLevel={riskLevel} isError={analysis.isError} />
-        <p className="risk-summary">
-          {analysis.data ? (
+        <div className="risk-summary">
+          {data ? (
             <>
-              <strong style={{ color: riskLevel.color }}>{riskLevel.label}</strong> risk seviyesi.
-              {' '}Eğitilmiş modelin {analysis.data.tarih} günü için geriye dönük tahmini.
+              <strong style={{ color: riskLevel.color }}>{riskLevel.label} risk</strong>
+              <span>{formatModelDate(data.tarih)} için geriye dönük model tahmini</span>
             </>
           ) : modelError ? (
-            modelError
+            <span className="risk-summary-error">{modelError}</span>
           ) : (
-            'Model çalışıyor...'
+            <span>Model çalışıyor...</span>
           )}
-        </p>
+        </div>
       </div>
-      {analysis.data?.orman && (
-        <p className="risk-summary">
-          Orman/maki yangını riski:{' '}
-          <strong style={{ color: getRiskLevel(analysis.data.orman.risk).color }}>
-            {analysis.data.orman.risk} ({analysis.data.orman.seviye})
-          </strong>
-        </p>
+
+      {data && (
+        <>
+          {data.orman && (
+            <div className="risk-rows">
+              <RiskRow label="Tüm yangınlar" risk={data.risk} />
+              <RiskRow label="Orman/maki yangını" risk={data.orman.risk} />
+            </div>
+          )}
+          <p className="risk-hint">
+            Skor olasılık değildir. Modelin bu hücre-gün için verdiği olasılığın
+            (%{(data.olasilik * 100).toFixed(2)}) 2024'teki tüm hücre-günler arasındaki sırasını gösterir.
+          </p>
+        </>
       )}
 
-      <ModelDetails
-        modelInfo={modelInfo}
-        selectedDate={selectedDate}
-        onDateChange={onDateChange}
-        analysis={analysis}
-      />
       <AddressDetails address={address} />
     </div>
   )

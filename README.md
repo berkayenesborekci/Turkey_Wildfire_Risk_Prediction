@@ -121,6 +121,36 @@ Arayüz varsayılan olarak `http://localhost:3000` adresinde açılır. Backend 
 
 Backend testleri `cd web-services/backend && npm test` ile çalışır. Testler `backend/model` ve derlenmiş `frontend/dist` ister. Model dosyaları `python src/train.py era5export` ile üretilir. Geliştirme sırasında `frontend` içinde `npm run dev` de kullanılabilir.
 
+## Docker
+
+İki servis var: `web` (arayüz ve risk API'si) ve `ml` (veri hazırlama ve eğitim). Anahtarlar kökteki `.env` dosyasından okunur, `web` servisi `web-services/.env` dosyasını da okur:
+
+```bash
+cp .env.example .env   # FIRMS_MAP_KEY
+```
+
+Web servisi:
+
+```bash
+docker compose up -d --build
+```
+
+Arayüz `http://localhost:3000` adresinde açılır, port `.env` içindeki `WEB_PORT` ile değişir. `web-services/backend/model` derleme anında varsa imaja girer. Yoksa arayüz açılır ama risk analizi 503 döner. Model yeniden üretilince `docker compose up -d --build` tekrar çalıştırılır. İmajı yeniden derlemeden modeli değiştirmek için `compose.yaml` içindeki `volumes` satırları açılabilir.
+
+Veri hazırlama ve eğitim:
+
+```bash
+docker compose run --rm ml python src/train.py era5zengin
+docker compose run --rm ml python src/train.py era5export
+```
+
+`ml` imajında yalnızca Python ortamı var. Depo kökü konteynere `/work` olarak bağlanır, böylece `data/`, `results_*/`, `figures_*/` ve `web-services/backend/model` host'ta kalır. Dosyalar `UID:GID` kullanıcısıyla yazılır (varsayılan `1000:1000`, `.env` içinden değişir). ERA5 ve arazi örtüsü verisi git'te olmadığı için ERA5 modlarından önce indirme scriptleri çalıştırılmalı. Copernicus anahtarı `.env` içindeki `CDSAPI_URL` ve `CDSAPI_KEY` ile ya da `~/.cdsapirc` bağlanarak verilir:
+
+```bash
+docker compose run --rm -v ~/.cdsapirc:/tmp/.cdsapirc:ro ml python src/dwn_era5.py
+docker compose run --rm ml python src/clip_era5_tr.py
+```
+
 ## Klasör yapısı
 
 ```
